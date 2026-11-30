@@ -55,7 +55,9 @@ add_library(notebar_core STATIC
     src/storage/Crypto.cpp
     src/storage/Database.cpp
     src/storage/Migrations.cpp
-    src/storage/IntegrityGuard.cpp)
+    src/storage/IntegrityGuard.cpp
+    src/storage/SqliteItemRepository.cpp
+    src/storage/ImageStore.cpp)
 target_include_directories(notebar_core PUBLIC src)
 target_link_libraries(notebar_core PUBLIC Qt6::Core sqlite3_amalgamation)
 if(WIN32)

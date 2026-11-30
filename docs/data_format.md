@@ -24,7 +24,7 @@ create table items (
     id         integer primary key autoincrement,
     kind       integer not null check (kind in (0, 1, 2)),  -- 0 text, 1 url, 2 image
     content    text,                                         -- текст або URL
-    image_path text,                                         -- відносно images\
+    image_path text,                                         -- ім'я файлу в images\
     hash       text not null,                                -- SHA-256, hex
     created_at integer not null,                             -- Unix, секунди UTC
     pinned     integer not null default 0 check (pinned in (0, 1)),
@@ -35,6 +35,38 @@ create table items (
 ```
 
 Версія схеми: `pragma user_version`.
+
+## Інваріанти запису (ClipItem)
+
+Перевіряються в `validateForStorage` (`InvalidItemError`), а `check`-обмеження в
+базі лишаються другим рубежем (`DatabaseError`).
+
+| Тип | content | imagePath |
+|---|---|---|
+| text, url | не порожній | порожній (у базі `null`) |
+| image | порожній (у базі `null`) | не порожній |
+
+Для всіх: `hash` не порожній, `createdAt >= 0`, закріплений запис не має `expiresAt`.
+
+## Вибірка
+
+`ItemQuery` задає фільтр (тип, діапазон `created_at` включно, закріплені),
+порядок і сторінку. Порядок детермінований: за датою, а при рівності за `id`.
+`pinnedFirst` ставить закріплені попереду. `limit = 0` означає без обмеження.
+
+## Зображення
+
+```
+images\<sha256>.png
+```
+
+- Ім'я файлу: SHA-256 вмісту (hex, малі літери) + `.png`.
+- Запис `items`: `kind = 2`, `image_path = "<sha256>.png"`, `hash = "<sha256>"`, `content = null`.
+- Однакові зображення зберігаються одним файлом. Скільки записів на нього
+  посилається, показує `countByImagePath`.
+- Запис файлу атомарний: `<sha256>.png.tmp`, потім перейменування.
+- Значення `image_path` з бази не довіряється: приймається лише 64 малі hex-символи + `.png`.
+- Ліміт розміру за замовчуванням: 10 МБ.
 
 ## Службові рядки `meta`
 
