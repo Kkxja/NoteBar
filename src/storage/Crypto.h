@@ -1,0 +1,25 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace notebar::crypto {
+
+using Bytes = std::vector<std::uint8_t>;
+
+Bytes randomBytes(std::size_t count);
+Bytes sha256(std::string_view data);
+Bytes hmacSha256(const Bytes& key, std::string_view message);
+
+std::string toHex(const Bytes& bytes);
+bool constantTimeEqual(const Bytes& a, const Bytes& b) noexcept;
+
+// Windows: DPAPI (CryptProtectData), ключ прив'язаний до облікового запису.
+// Інші системи (лише розробка): дані повертаються без змін.
+Bytes dpapiProtect(const Bytes& plain);
+Bytes dpapiUnprotect(const Bytes& blob);
+
+} // namespace notebar::crypto

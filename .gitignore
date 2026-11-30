@@ -1,0 +1,25 @@
+# build
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+.cache/
+compile_commands.json
+
+# IDE
+.vs/
+.idea/
+*.user
+*.autosave
+
+# Qt
+*_autogen/
+*.qmlc
+*.jsc
+
+# runtime artefacts
+*.db
+*.db-wal
+*.db-shm
+*.key
+quarantine/

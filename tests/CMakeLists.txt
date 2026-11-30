@@ -1,0 +1,10 @@
+function(notebar_add_test name)
+    add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE notebar_core Qt6::Test)
+    notebar_set_warnings(${name})
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+notebar_add_test(test_crypto)
+notebar_add_test(test_database)
+notebar_add_test(test_integrity_guard)

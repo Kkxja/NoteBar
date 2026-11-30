@@ -1,0 +1,83 @@
+#include "storage/Migrations.h"
+
+#include <array>
+#include <string>
+#include <string_view>
+
+#include "sqlite3.h"
+
+namespace notebar {
+
+namespace {
+
+struct Migration {
+    int version;
+    std::string_view sql;
+};
+
+constexpr std::string_view kMigration1 = R"sql(
+create table meta (
+    key   text primary key,
+    value text not null
+) without rowid;
+
+insert into meta (key, value) values
+    ('db_id', lower(hex(randomblob(16)))),
+    ('clean_shutdown', '0'),
+    ('high_water', '0');
+
+create table items (
+    id         integer primary key autoincrement,
+    kind       integer not null check (kind in (0, 1, 2)),
+    content    text,
+    image_path text,
+    hash       text not null,
+    created_at integer not null,
+    pinned     integer not null default 0 check (pinned in (0, 1)),
+    expires_at integer,
+    check (
+        (kind = 2 and image_path is not null) or
+        (kind <> 2 and content is not null)
+    ),
+    check (pinned = 0 or expires_at is null)
+);
+
+create index idx_items_created_at on items (created_at desc);
+create index idx_items_kind_created on items (kind, created_at desc);
+create index idx_items_hash on items (hash);
+create index idx_items_expires_at on items (expires_at) where expires_at is not null;
+)sql";
+
+constexpr std::array<Migration, 1> kMigrations{{{1, kMigration1}}};
+
+} // namespace
+
+SchemaTooNewError::SchemaTooNewError(int found, int supported)
+    : DatabaseError(SQLITE_ERROR, "database schema version " + std::to_string(found) +
+                                      " is newer than supported " + std::to_string(supported)) {}
+
+int Migrations::latestVersion() noexcept {
+    return kMigrations.back().version;
+}
+
+int Migrations::currentVersion(Database& db) {
+    return db.userVersion();
+}
+
+void Migrations::apply(Database& db) {
+    const int current = currentVersion(db);
+    if (current > latestVersion()) {
+        throw SchemaTooNewError(current, latestVersion());
+    }
+    for (const Migration& migration : kMigrations) {
+        if (migration.version <= current) {
+            continue;
+        }
+        Transaction transaction(db);
+        db.execute(migration.sql);
+        db.setUserVersion(migration.version);
+        transaction.commit();
+    }
+}
+
+} // namespace notebar
