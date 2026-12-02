@@ -4,10 +4,15 @@
 #include <QUrl>
 
 #include <exception>
+#include <string>
 
 #include "app/AppPaths.h"
 #include "app/SingleInstance.h"
+#include "platform/win/ClipboardListener.h"
+#include "services/ClipboardService.h"
+#include "storage/ImageStore.h"
 #include "storage/IntegrityGuard.h"
+#include "storage/SqliteItemRepository.h"
 
 using namespace notebar;
 
@@ -35,6 +40,16 @@ void logReport(const IntegrityReport& report) {
     }
 }
 
+// У журнал потрапляє лише результат, а вміст буфера не логуємо ніколи.
+void logCapture(const CaptureResult& result) {
+    if (result.itemId.has_value()) {
+        qInfo() << "Clipboard:" << toString(result.outcome) << "item"
+                << static_cast<qlonglong>(*result.itemId);
+    } else {
+        qInfo() << "Clipboard:" << toString(result.outcome);
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -57,6 +72,23 @@ int main(int argc, char* argv[]) {
         VerifiedDatabase opened = guard.openAndVerify();
         logReport(opened.report);
 
+        // Поки що вся робота з базою йде з головного потоку; окремий потік запису
+        // з'явиться за тим самим інтерфейсом IItemRepository.
+        SqliteItemRepository repository(*opened.database);
+        ImageStore images(paths.imagesDir());
+        ClipboardService clipboardService(repository, images);
+
+        ClipboardListener listener;
+        listener.setHandler([&clipboardService](const ClipboardContent& content) {
+            logCapture(clipboardService.handle(content));
+        });
+        listener.setErrorHandler([](const std::string& message) {
+            qWarning() << "Clipboard error:" << QString::fromStdString(message);
+        });
+        if (!listener.start()) {
+            qWarning() << "Clipboard capture is unavailable on this platform";
+        }
+
         QQmlApplicationEngine engine;
         QObject::connect(
             &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -64,6 +96,7 @@ int main(int argc, char* argv[]) {
         engine.load(QUrl(QStringLiteral("qrc:/qml/main.qml")));
 
         const int exitCode = app.exec();
+        listener.stop(); // після цього нових записів у базу не буде
         guard.markCleanShutdown(*opened.database);
         return exitCode;
     } catch (const std::exception& e) {

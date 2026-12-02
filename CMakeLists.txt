@@ -48,10 +48,14 @@ else()
     target_compile_options(sqlite3_amalgamation PRIVATE -w)
 endif()
 
-# ------------------------------------------------- Ядро (без QML і GUI)
+# ------------------------------------------------- Ядро (без QML)
+# Qt Gui потрібен лише для QImage (конвертація DIB у PNG при захопленні буфера).
 add_library(notebar_core STATIC
     src/app/AppPaths.cpp
     src/app/SingleInstance.cpp
+    src/platform/win/ClipboardListener.cpp
+    src/services/ClipboardService.cpp
+    src/services/UrlDetector.cpp
     src/storage/Crypto.cpp
     src/storage/Database.cpp
     src/storage/Migrations.cpp
@@ -59,7 +63,7 @@ add_library(notebar_core STATIC
     src/storage/SqliteItemRepository.cpp
     src/storage/ImageStore.cpp)
 target_include_directories(notebar_core PUBLIC src)
-target_link_libraries(notebar_core PUBLIC Qt6::Core sqlite3_amalgamation)
+target_link_libraries(notebar_core PUBLIC Qt6::Core Qt6::Gui sqlite3_amalgamation)
 if(WIN32)
     target_link_libraries(notebar_core PUBLIC crypt32)
 endif()
