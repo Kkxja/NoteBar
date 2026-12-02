@@ -55,7 +55,11 @@ add_library(notebar_core STATIC
     src/app/SingleInstance.cpp
     src/platform/win/ClipboardListener.cpp
     src/services/ClipboardService.cpp
+    src/services/ExpiryCollector.cpp
+    src/services/ItemService.cpp
+    src/services/TextItem.cpp
     src/services/UrlDetector.cpp
+    src/services/WriterThread.cpp
     src/storage/Crypto.cpp
     src/storage/Database.cpp
     src/storage/Migrations.cpp
@@ -63,7 +67,7 @@ add_library(notebar_core STATIC
     src/storage/SqliteItemRepository.cpp
     src/storage/ImageStore.cpp)
 target_include_directories(notebar_core PUBLIC src)
-target_link_libraries(notebar_core PUBLIC Qt6::Core Qt6::Gui sqlite3_amalgamation)
+target_link_libraries(notebar_core PUBLIC Qt6::Core Qt6::Gui sqlite3_amalgamation Threads::Threads)
 if(WIN32)
     target_link_libraries(notebar_core PUBLIC crypt32)
 endif()

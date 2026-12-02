@@ -4,7 +4,7 @@
 #include <array>
 #include <utility>
 
-#include "services/UrlDetector.h"
+#include "services/TextItem.h"
 #include "storage/Crypto.h"
 
 namespace notebar {
@@ -13,20 +13,6 @@ namespace {
 
 constexpr std::array<std::uint8_t, 8> kPngSignature = {0x89, 0x50, 0x4E, 0x47,
                                                        0x0D, 0x0A, 0x1A, 0x0A};
-
-bool isAsciiSpace(char c) noexcept {
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
-}
-
-bool isBlank(const std::string& text) {
-    return std::all_of(text.begin(), text.end(), isAsciiSpace);
-}
-
-std::string trimmed(const std::string& text) {
-    const auto first = std::find_if_not(text.begin(), text.end(), isAsciiSpace);
-    const auto last = std::find_if_not(text.rbegin(), text.rend(), isAsciiSpace).base();
-    return first < last ? std::string(first, last) : std::string();
-}
 
 // Сигнатура перевіряється тут, щоб помилку даних не плутати з помилкою диска в ImageStore.
 bool hasPngSignature(const crypto::Bytes& bytes) {
@@ -51,7 +37,7 @@ CaptureResult ClipboardService::handle(const ClipboardContent& content) {
     if (content.excludedFromMonitoring) {
         return ignored(CaptureOutcome::IgnoredExcluded);
     }
-    if (content.text.has_value() && !isBlank(*content.text)) {
+    if (content.text.has_value() && !isBlankText(*content.text)) {
         return saveText(*content.text);
     }
     if (content.png.has_value() && !content.png->empty()) {
@@ -64,18 +50,11 @@ CaptureResult ClipboardService::saveText(const std::string& text) {
     if (text.size() > policy_.maxTextBytes) {
         return ignored(CaptureOutcome::IgnoredTooLarge);
     }
-
-    ClipItem item;
-    const std::string stripped = trimmed(text);
-    if (UrlDetector::isUrl(stripped)) {
-        item.kind = ItemKind::Url;
-        item.content = stripped;
-    } else {
-        item.kind = ItemKind::Text;
-        item.content = text;
+    std::optional<ClipItem> item = makeTextItem(text);
+    if (!item.has_value()) {
+        return ignored(CaptureOutcome::IgnoredEmpty);
     }
-    item.hash = crypto::toHex(crypto::sha256(item.content));
-    return storeOrRefresh(std::move(item));
+    return storeOrRefresh(std::move(*item));
 }
 
 CaptureResult ClipboardService::saveImage(const crypto::Bytes& png) {

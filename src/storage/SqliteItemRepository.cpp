@@ -208,4 +208,26 @@ std::size_t SqliteItemRepository::countByImagePath(std::string_view imagePath) c
     return static_cast<std::size_t>(statement.columnInt(0));
 }
 
+std::vector<ClipItem> SqliteItemRepository::listExpired(std::int64_t now,
+                                                        std::size_t limit) const {
+    std::string sql = std::string(kSelectItems) +
+                      " where pinned = 0 and expires_at is not null and expires_at <= ?1"
+                      " order by expires_at asc, id asc";
+    if (limit != 0) {
+        sql += " limit ?2";
+    }
+
+    Statement statement = db_.prepare(sql);
+    statement.bindInt(1, now);
+    if (limit != 0) {
+        statement.bindInt(2, static_cast<std::int64_t>(limit));
+    }
+
+    std::vector<ClipItem> items;
+    while (statement.step()) {
+        items.push_back(readRow(statement));
+    }
+    return items;
+}
+
 } // namespace notebar

@@ -1,10 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "models/ClipItem.h"
@@ -69,7 +71,35 @@ public:
 
     // Скільки записів посилається на файл зображення. Файл можна видаляти, коли 0.
     virtual std::size_t countByImagePath(std::string_view imagePath) const = 0;
+
+    // Незакріплені записи, термін яких настав (expires_at <= now): спершу ті, що
+    // спливли раніше, при рівності за id. limit = 0 означає без обмеження.
+    // Типова реалізація проходить list(); SQLite перевизначає її запитом по індексу.
+    virtual std::vector<ClipItem> listExpired(std::int64_t now, std::size_t limit) const;
 };
+
+inline std::vector<ClipItem> IItemRepository::listExpired(std::int64_t now,
+                                                          std::size_t limit) const {
+    ItemQuery query;
+    query.filter.pinned = false;
+
+    std::vector<ClipItem> expired;
+    for (ClipItem& item : list(query)) {
+        if (item.expiresAt.has_value() && *item.expiresAt <= now) {
+            expired.push_back(std::move(item));
+        }
+    }
+    std::sort(expired.begin(), expired.end(), [](const ClipItem& a, const ClipItem& b) {
+        if (*a.expiresAt != *b.expiresAt) {
+            return *a.expiresAt < *b.expiresAt;
+        }
+        return a.id < b.id;
+    });
+    if (limit != 0 && expired.size() > limit) {
+        expired.resize(limit);
+    }
+    return expired;
+}
 
 // Перевірка інваріантів моделі. Викликається реалізаціями перед записом;
 // check-обмеження в базі лишаються другим рубежем.

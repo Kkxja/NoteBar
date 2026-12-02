@@ -5,8 +5,8 @@
 
 namespace notebar {
 
-// Реалізація над SQLite. Не володіє з'єднанням і не є потокобезпечною:
-// усі виклики йдуть з одного потоку (потік запису з'явиться на етапі 4).
+// Реалізація над SQLite. Не володіє з'єднанням і не є потокобезпечною: з одним
+// з'єднанням працює один потік (записи йдуть через WriterThread з власним з'єднанням).
 class SqliteItemRepository final : public IItemRepository {
 public:
     explicit SqliteItemRepository(Database& db) noexcept : db_(db) {}
@@ -21,6 +21,7 @@ public:
     bool remove(std::int64_t id) override;
     std::optional<ClipItem> findByHash(std::string_view hash) const override;
     std::size_t countByImagePath(std::string_view imagePath) const override;
+    std::vector<ClipItem> listExpired(std::int64_t now, std::size_t limit) const override;
 
 private:
     Database& db_;

@@ -11,8 +11,13 @@ notebar_add_test(test_integrity_guard)
 notebar_add_test(test_item_repository)
 notebar_add_test(test_image_store)
 notebar_add_test(test_url_detector)
+notebar_add_test(test_text_item)
 notebar_add_test(test_clipboard_service)
+notebar_add_test(test_item_service)
+notebar_add_test(test_expiry_collector)
+notebar_add_test(test_writer_thread)
 
+# Змінює справжній буфер обміну, тому запускається лише з NOTEBAR_CLIPBOARD_TESTS=1.
 if(WIN32)
     notebar_add_test(test_clipboard_listener)
 endif()
