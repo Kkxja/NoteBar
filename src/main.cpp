@@ -1,6 +1,7 @@
 #include <QDebug>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QTimer>
 #include <QUrl>
 
@@ -11,6 +12,7 @@
 
 #include "app/AppPaths.h"
 #include "app/SingleInstance.h"
+#include "controllers/ItemListModel.h"
 #include "platform/win/ClipboardListener.h"
 #include "services/ClipboardService.h"
 #include "services/ExpiryCollector.h"
@@ -93,13 +95,13 @@ int main(int argc, char* argv[]) {
                              IntegrityGuard::loadOrCreateKey(paths.integrityKeyFile()));
         VerifiedDatabase opened = guard.openAndVerify();
         logReport(opened.report);
-        // opened.database лишається за головним потоком (читання, службові дані).
+        // opened.database лишається за головним потоком: читання списку й службові дані.
 
         int exitCode = 0;
         {
             // Усі записи йдуть через один потік зі своїм з'єднанням: WAL дозволяє
-            // головному потоку читати паралельно. Об'єкти нижче використовуються
-            // лише із завдань WriterThread.
+            // головному потоку читати паралельно. Репозиторій запису, ImageStore і
+            // сервіси нижче використовуються лише із завдань WriterThread.
             Database writerDb(paths.databaseFile());
             SqliteItemRepository repository(writerDb);
             ImageStore images(paths.imagesDir());
@@ -118,10 +120,16 @@ int main(int argc, char* argv[]) {
                 qWarning() << "Writer error:" << QString::fromStdString(message);
             });
 
+            // Модель читає зі з'єднання головного потоку, а дії віддає в потік запису.
+            SqliteItemRepository readRepository(*opened.database);
+            ItemListModel model(readRepository, itemService, images, writer);
+            model.reload();
+
             ClipboardListener listener;
-            listener.setHandler([&writer, &clipboardService](const ClipboardContent& content) {
-                writer.post([&clipboardService, content] {
+            listener.setHandler([&writer, &clipboardService, &model](const ClipboardContent& content) {
+                writer.post([&clipboardService, &model, content] {
                     logCapture(clipboardService.handle(content));
+                    model.requestRefresh();
                 });
             });
             listener.setErrorHandler([](const std::string& message) {
@@ -132,8 +140,11 @@ int main(int argc, char* argv[]) {
             }
 
             // Прибирання прострочених записів і файлів без записів: при старті й за таймером.
-            const auto scheduleCleanup = [&writer, &expiryCollector] {
-                writer.post([&expiryCollector] { logExpiry(expiryCollector.collect()); });
+            const auto scheduleCleanup = [&writer, &expiryCollector, &model] {
+                writer.post([&expiryCollector, &model] {
+                    logExpiry(expiryCollector.collect());
+                    model.requestRefresh();
+                });
             };
             QTimer cleanupTimer;
             cleanupTimer.setInterval(kExpiryIntervalMs);
@@ -141,7 +152,8 @@ int main(int argc, char* argv[]) {
             cleanupTimer.start();
             scheduleCleanup();
 
-            QQmlApplicationEngine engine;
+            QQmlApplicationEngine engine; // після моделі, тож знищується раніше за неї
+            engine.rootContext()->setContextProperty(QStringLiteral("itemModel"), &model);
             QObject::connect(
                 &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                 [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

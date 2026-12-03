@@ -49,10 +49,12 @@ else()
 endif()
 
 # ------------------------------------------------- Ядро (без QML)
-# Qt Gui потрібен лише для QImage (конвертація DIB у PNG при захопленні буфера).
+# Qt Gui потрібен для QImage (конвертація DIB у PNG при захопленні буфера)
+# і для QClipboard (копіювання запису назад у буфер).
 add_library(notebar_core STATIC
     src/app/AppPaths.cpp
     src/app/SingleInstance.cpp
+    src/controllers/ItemListModel.cpp
     src/platform/win/ClipboardListener.cpp
     src/services/ClipboardService.cpp
     src/services/ExpiryCollector.cpp

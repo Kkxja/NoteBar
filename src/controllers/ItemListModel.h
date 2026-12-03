@@ -1,0 +1,99 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QString>
+#include <QUrl>
+
+#include <atomic>
+#include <cstddef>
+#include <functional>
+#include <vector>
+
+#include "models/ClipItem.h"
+#include "services/ItemService.h"
+#include "services/WriterThread.h"
+#include "storage/IItemRepository.h"
+#include "storage/ImageStore.h"
+
+namespace notebar {
+
+// Модель списку записів для QML.
+//
+// Потоки:
+//  - rowCount/data/reload/copyToClipboard працюють у головному потоці й лише ЧИТАЮТЬ
+//    (reader має належати з'єднанню головного потоку);
+//  - усе, що змінює дані (addNote, removeItem, editText, setPinned), ставиться в чергу
+//    WriterThread і виконується через ItemService; після кожного завдання модель
+//    оновлюється через requestRefresh();
+//  - requestRefresh() можна викликати з будь-якого потоку, повторні запити об'єднуються.
+//
+// Модель має пережити всі завдання у черзі: перед знищенням викличте WriterThread::stop().
+class ItemListModel : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+
+public:
+    enum Role {
+        IdRole = Qt::UserRole + 1, // itemId
+        KindRole,                  // "text" | "url" | "image"
+        PreviewRole,               // початок тексту (до kPreviewChars символів), для зображень порожній
+        ContentRole,               // повний текст, для зображень порожній
+        ImageUrlRole,              // file:// URL PNG-файлу, лише для зображень
+        PinnedRole,
+        CreatedAtRole,             // QDateTime
+    };
+
+    static constexpr std::size_t kMaxRows = 500;
+    static constexpr int kPreviewChars = 300;
+
+    ItemListModel(IItemRepository& reader, ItemService& service, ImageStore& images,
+                  WriterThread& writer, QObject* parent = nullptr);
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    int count() const { return rowCount(); }
+
+    // Дії. Ідентифікують запис за id, а не за номером рядка: рядки зсуваються.
+    Q_INVOKABLE void addNote(const QString& text, bool pinned = false);
+    Q_INVOKABLE void removeItem(qlonglong id);
+    Q_INVOKABLE void editText(qlonglong id, const QString& text);
+    Q_INVOKABLE void setPinned(qlonglong id, bool pinned);
+    Q_INVOKABLE void copyToClipboard(qlonglong id);
+
+    // Потокобезпечно: просить головний потік перечитати список.
+    void requestRefresh();
+
+public slots:
+    // Читає список і зводить до нього рядки моделі (головний потік).
+    void reload();
+
+signals:
+    void countChanged();
+    void reloaded();
+    void actionFailed(const QString& message);
+
+private:
+    struct Row {
+        ClipItem item;
+        QString preview;
+        QUrl imageUrl;
+    };
+
+    Row makeRow(const ClipItem& item) const;
+    const Row* findRow(qlonglong id) const;
+    void applyItems(std::vector<ClipItem> fresh);
+    void updateRowIfChanged(std::size_t position, const ClipItem& item);
+    void runOnWriter(std::function<void()> work);
+    void reportFailure(const QString& message);
+
+    IItemRepository& reader_;
+    ItemService& service_;
+    ImageStore& images_;
+    WriterThread& writer_;
+    std::vector<Row> rows_;
+    std::atomic<bool> refreshPending_{false};
+};
+
+} // namespace notebar
