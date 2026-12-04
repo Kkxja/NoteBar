@@ -1,9 +1,11 @@
 #include <QDebug>
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QTimer>
 #include <QUrl>
+#include <QWindow>
 
 #include <cstdint>
 #include <exception>
@@ -12,6 +14,7 @@
 
 #include "app/AppPaths.h"
 #include "app/SingleInstance.h"
+#include "controllers/DockController.h"
 #include "controllers/ItemListModel.h"
 #include "platform/win/ClipboardListener.h"
 #include "services/ClipboardService.h"
@@ -125,6 +128,9 @@ int main(int argc, char* argv[]) {
             ItemListModel model(readRepository, itemService, images, writer);
             model.reload();
 
+            // Налаштування панелі поки типові (сторона, ширина, затримки).
+            DockController dock;
+
             ClipboardListener listener;
             listener.setHandler([&writer, &clipboardService, &model](const ClipboardContent& content) {
                 writer.post([&clipboardService, &model, content] {
@@ -152,12 +158,26 @@ int main(int argc, char* argv[]) {
             cleanupTimer.start();
             scheduleCleanup();
 
-            QQmlApplicationEngine engine; // після моделі, тож знищується раніше за неї
+            QQmlApplicationEngine engine; // після моделі й панелі, тож знищується раніше за них
             engine.rootContext()->setContextProperty(QStringLiteral("itemModel"), &model);
+            engine.rootContext()->setContextProperty(QStringLiteral("dock"), &dock);
             QObject::connect(
                 &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                 [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
             engine.load(QUrl(QStringLiteral("qrc:/qml/main.qml")));
+
+            // Вікно показує сама панель: спершу стиль і геометрія, потім show().
+            QWindow* window = nullptr;
+            if (!engine.rootObjects().isEmpty()) {
+                window = qobject_cast<QWindow*>(engine.rootObjects().first());
+            }
+            if (window != nullptr) {
+                dock.attachWindow(window);
+            } else {
+                qCritical() << "The main window was not created";
+                QMetaObject::invokeMethod(
+                    &app, [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+            }
 
             exitCode = app.exec();
 

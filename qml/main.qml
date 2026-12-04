@@ -6,153 +6,206 @@ import "components"
 ApplicationWindow {
     id: root
 
-    visible: true
-    width: 380
-    height: 640
-    minimumWidth: 300
-    minimumHeight: 360
+    // Вікно показує C++ (DockController::attachWindow) після застосування стилю й геометрії.
+    visible: false
     title: qsTr("NoteBar")
+    color: palette.window
 
-    header: ToolBar {
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 8
+    onActiveChanged: dock.setActive(active)
 
-            Label {
-                text: qsTr("NoteBar")
-                font.bold: true
-                Layout.fillWidth: true
-            }
-            Label {
-                text: qsTr("записів: %1").arg(itemModel.count)
-                opacity: 0.6
-            }
-            ToolButton {
-                text: addPanel.visible ? qsTr("Закрити") : qsTr("Нова нотатка")
-                onClicked: {
-                    addPanel.visible = !addPanel.visible
-                    if (addPanel.visible) {
-                        noteField.forceActiveFocus()
-                    }
-                }
-            }
-        }
+    Shortcut {
+        sequence: "Esc"
+        onActivated: dock.collapse()
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        spacing: 0
+    // Панель має сталу ширину й притиснута до краю, до якого прикріплене вікно.
+    // Вікно лише відкриває більшу або меншу її частину, тож під час висування
+    // вміст не перекомпоновується.
+    Item {
+        id: panel
 
-        // Панель додавання нотатки вручну.
-        Pane {
-            id: addPanel
+        width: dock.panelWidth
+        height: parent.height
+        visible: dock.progress > 0
+        anchors.right: dock.edgeIsRight ? parent.right : undefined
+        anchors.left: dock.edgeIsRight ? undefined : parent.left
 
-            visible: false
-            Layout.fillWidth: true
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
 
-            contentItem: ColumnLayout {
-                spacing: 8
+            ToolBar {
+                Layout.fillWidth: true
 
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 90
-
-                    TextArea {
-                        id: noteField
-                        placeholderText: qsTr("Текст нотатки")
-                        wrapMode: TextArea.Wrap
-                        selectByMouse: true
-                    }
-                }
                 RowLayout {
-                    Layout.fillWidth: true
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 4
+                    spacing: 0
 
-                    CheckBox {
-                        id: pinNew
-                        text: qsTr("Закріпити")
-                    }
-                    Item {
+                    Label {
+                        text: qsTr("NoteBar · %1").arg(itemModel.count)
+                        font.bold: true
+                        elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
-                    Button {
-                        text: qsTr("Додати")
-                        highlighted: true
-                        enabled: noteField.text.trim().length > 0
+                    ToolButton {
+                        text: addPanel.visible ? qsTr("Закрити") : qsTr("Нова")
                         onClicked: {
-                            itemModel.addNote(noteField.text, pinNew.checked)
-                            noteField.clear()
-                            pinNew.checked = false
-                            addPanel.visible = false
+                            addPanel.visible = !addPanel.visible
+                            if (addPanel.visible) {
+                                noteField.forceActiveFocus()
+                            }
+                        }
+                    }
+                    // Поки панель утримується, вона не ховається сама (лише по Esc).
+                    ToolButton {
+                        text: dock.locked ? qsTr("Відпустити") : qsTr("Утримувати")
+                        onClicked: dock.locked = !dock.locked
+                    }
+                    ToolButton {
+                        text: qsTr("Вийти")
+                        onClicked: Qt.quit()
+                    }
+                }
+            }
+
+            // Панель додавання нотатки вручну.
+            Pane {
+                id: addPanel
+
+                visible: false
+                Layout.fillWidth: true
+
+                contentItem: ColumnLayout {
+                    spacing: 8
+
+                    ScrollView {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 90
+
+                        TextArea {
+                            id: noteField
+                            placeholderText: qsTr("Текст нотатки")
+                            wrapMode: TextArea.Wrap
+                            selectByMouse: true
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+
+                        CheckBox {
+                            id: pinNew
+                            text: qsTr("Закріпити")
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                        Button {
+                            text: qsTr("Додати")
+                            highlighted: true
+                            enabled: noteField.text.trim().length > 0
+                            onClicked: {
+                                itemModel.addNote(noteField.text, pinNew.checked)
+                                noteField.clear()
+                                pinNew.checked = false
+                                addPanel.visible = false
+                            }
                         }
                     }
                 }
             }
+
+            ListView {
+                id: list
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 6
+                topMargin: 8
+                bottomMargin: 8
+                model: itemModel
+                delegate: ItemCard {}
+
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
+
+                Label {
+                    anchors.centerIn: parent
+                    width: parent.width - 48
+                    visible: list.count === 0
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    opacity: 0.6
+                    text: qsTr("Історія порожня. Скопіюйте щось (Ctrl+C) або додайте нотатку.")
+                }
+            }
         }
 
-        ListView {
-            id: list
+        // Коротке повідомлення про помилку дії.
+        Rectangle {
+            id: toast
 
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 6
-            topMargin: 8
-            bottomMargin: 8
-            model: itemModel
-            delegate: ItemCard {}
+            property alias text: toastLabel.text
 
-            ScrollBar.vertical: ScrollBar {
-                policy: ScrollBar.AsNeeded
+            function show(message) {
+                text = message
+                visible = true
+                toastTimer.restart()
             }
 
+            visible: false
+            z: 10
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 16
+            width: Math.min(parent.width - 32, toastLabel.implicitWidth + 24)
+            height: toastLabel.implicitHeight + 16
+            radius: 6
+            color: root.palette.toolTipBase
+            border.color: root.palette.mid
+
             Label {
+                id: toastLabel
                 anchors.centerIn: parent
-                width: parent.width - 48
-                visible: list.count === 0
-                horizontalAlignment: Text.AlignHCenter
+                width: parent.width - 24
                 wrapMode: Text.Wrap
-                opacity: 0.6
-                text: qsTr("Історія порожня. Скопіюйте щось (Ctrl+C) або додайте нотатку.")
+                horizontalAlignment: Text.AlignHCenter
+                color: root.palette.toolTipText
+            }
+            Timer {
+                id: toastTimer
+                interval: 3500
+                onTriggered: toast.visible = false
             }
         }
     }
 
-    // Коротке повідомлення про помилку дії.
+    // Тонка смужка, поки панель згорнута: щезає в міру висування.
     Rectangle {
-        id: toast
+        id: handle
 
-        property alias text: toastLabel.text
+        anchors.fill: parent
+        color: root.palette.highlight
+        opacity: 1 - dock.progress
+        visible: opacity > 0
+    }
 
-        function show(message) {
-            text = message
-            visible = true
-            toastTimer.restart()
+    // Наведення курсора керує висуванням і ховання, клік по смужці відкриває відразу.
+    Item {
+        anchors.fill: parent
+
+        HoverHandler {
+            onHoveredChanged: dock.setHovered(hovered)
         }
-
-        visible: false
-        z: 10
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 16
-        width: Math.min(parent.width - 32, toastLabel.implicitWidth + 24)
-        height: toastLabel.implicitHeight + 16
-        radius: 6
-        color: root.palette.toolTipBase
-        border.color: root.palette.mid
-
-        Label {
-            id: toastLabel
-            anchors.centerIn: parent
-            width: parent.width - 24
-            wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignHCenter
-            color: root.palette.toolTipText
-        }
-        Timer {
-            id: toastTimer
-            interval: 3500
-            onTriggered: toast.visible = false
+        TapHandler {
+            onTapped: {
+                if (dock.collapsed) {
+                    dock.expand()
+                }
+            }
         }
     }
 
