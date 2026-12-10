@@ -121,7 +121,12 @@ std::optional<ClipItem> SqliteItemRepository::get(std::int64_t id) const {
 std::vector<ClipItem> SqliteItemRepository::list(const ItemQuery& query) const {
     const WhereClause where = buildWhere(query.filter);
 
-    std::string sql = std::string(kSelectItems) + where.sql + " order by ";
+    std::string sql = std::string(kSelectItems) + where.sql;
+    if (!query.searchText.empty()) {
+        sql += where.sql.empty() ? " where " : " and ";
+        sql += "id in (select rowid from items_fts where items_fts match ?)";
+    }
+    sql += " order by ";
     if (query.pinnedFirst) {
         sql += "pinned desc, ";
     }
@@ -134,8 +139,12 @@ std::vector<ClipItem> SqliteItemRepository::list(const ItemQuery& query) const {
 
     Statement statement = db_.prepare(sql);
     bindParams(statement, where.params);
+    const int searchIndex = static_cast<int>(where.params.size()) + 1;
+    if (!query.searchText.empty()) {
+        statement.bindText(searchIndex, query.searchText);
+    }
     if (paged) {
-        const int next = static_cast<int>(where.params.size()) + 1;
+        const int next = searchIndex + (query.searchText.empty() ? 0 : 1);
         // limit -1 у SQLite означає "без обмеження" (потрібен, коли задано лише offset).
         statement.bindInt(next, query.limit == 0 ? -1 : static_cast<std::int64_t>(query.limit));
         statement.bindInt(next + 1, static_cast<std::int64_t>(query.offset));

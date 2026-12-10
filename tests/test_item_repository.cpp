@@ -147,6 +147,7 @@ private slots:
     // Лише для справжньої бази:
     void dataSurvivesReopeningTheFile();
     void hostileHashIsTreatedAsData();
+    void searchesFullTextAndUpdatesIndex();
 };
 
 void TestSqliteItemRepository::dataSurvivesReopeningTheFile() {
@@ -176,6 +177,27 @@ void TestSqliteItemRepository::hostileHashIsTreatedAsData() {
 
     QVERIFY(!f.repository.findByHash("x'; drop table items; --").has_value());
     QCOMPARE(f.repository.count(ItemFilter{}), std::size_t{1});
+}
+
+void TestSqliteItemRepository::searchesFullTextAndUpdatesIndex() {
+    SqliteFixture f;
+    const std::int64_t noteId =
+        f.repository.add(contract::makeItem(ItemKind::Text, "Clipboard manager", 1));
+    f.repository.add(contract::makeItem(ItemKind::Url, "https://example.com/help", 2));
+
+    ItemQuery query;
+    query.searchText = "clip*";
+    auto found = f.repository.list(query);
+    QCOMPARE(found.size(), std::size_t{1});
+    QCOMPARE(found.front().id, noteId);
+
+    ClipItem changed = *f.repository.get(noteId);
+    changed.content = "Updated record";
+    QVERIFY(f.repository.update(changed));
+    QVERIFY(f.repository.list(query).empty());
+
+    query.searchText = "updated*";
+    QCOMPARE(f.repository.list(query).size(), std::size_t{1});
 }
 
 int main(int argc, char** argv) {

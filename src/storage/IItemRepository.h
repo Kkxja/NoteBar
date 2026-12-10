@@ -33,6 +33,7 @@ enum class SortOrder {
 
 struct ItemQuery {
     ItemFilter filter;
+    std::string searchText;
     SortOrder order = SortOrder::NewestFirst;
     bool pinnedFirst = false;  // закріплені попереду, далі за `order`
     std::size_t limit = 0;     // 0 — без обмеження

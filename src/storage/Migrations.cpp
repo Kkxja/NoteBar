@@ -48,7 +48,24 @@ create index idx_items_hash on items (hash);
 create index idx_items_expires_at on items (expires_at) where expires_at is not null;
 )sql";
 
-constexpr std::array<Migration, 1> kMigrations{{{1, kMigration1}}};
+constexpr std::string_view kMigration2 = R"sql(
+create virtual table items_fts using fts5(content, content='items', content_rowid='id');
+insert into items_fts(rowid, content)
+    select id, content from items where content is not null;
+create trigger items_fts_insert after insert on items when new.content is not null begin
+    insert into items_fts(rowid, content) values (new.id, new.content);
+end;
+create trigger items_fts_delete after delete on items when old.content is not null begin
+    insert into items_fts(items_fts, rowid, content) values ('delete', old.id, old.content);
+end;
+create trigger items_fts_update after update of content on items
+    when old.content is not new.content begin
+    insert into items_fts(items_fts, rowid, content) values ('delete', old.id, old.content);
+    insert into items_fts(rowid, content) values (new.id, new.content);
+end;
+)sql";
+
+constexpr std::array<Migration, 2> kMigrations{{{1, kMigration1}, {2, kMigration2}}};
 
 } // namespace
 

@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMetaObject>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <exception>
@@ -158,6 +159,15 @@ void ItemListModel::setNewestFirst(bool newest) {
     reload();
 }
 
+void ItemListModel::setSearchText(const QString& text) {
+    if (searchText_ == text) {
+        return;
+    }
+    searchText_ = text;
+    emit filterChanged();
+    reload();
+}
+
 void ItemListModel::removeItem(qlonglong id) {
     // Запису вже немає: бажаний стан досягнуто, повідомляти нема про що.
     runOnWriter([this, id] { service_.remove(id); });
@@ -231,6 +241,11 @@ void ItemListModel::reload() {
     refreshPending_.store(false); // запити під час читання призначать ще одне оновлення
     try {
         ItemQuery query;
+        const QStringList terms = searchText_.toCaseFolded().split(
+            QRegularExpression(QStringLiteral("[^\\p{L}\\p{N}_]+")), Qt::SkipEmptyParts);
+        for (const QString& term : terms) {
+            query.searchText += term.toUtf8().toStdString() + "* ";
+        }
         if (kindFilter_ == QStringLiteral("text")) {
             query.filter.kind = ItemKind::Text;
         } else if (kindFilter_ == QStringLiteral("url")) {

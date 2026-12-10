@@ -94,6 +94,15 @@ ApplicationWindow {
                 }
             }
 
+            TextField {
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                placeholderText: qsTr("Пошук")
+                text: itemModel.searchText
+                onTextEdited: itemModel.searchText = text
+            }
+
             Pane {
                 id: addPanel
 

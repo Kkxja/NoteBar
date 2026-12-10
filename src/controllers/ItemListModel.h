@@ -34,6 +34,7 @@ class ItemListModel : public QAbstractListModel {
     Q_PROPERTY(QString kindFilter READ kindFilter WRITE setKindFilter NOTIFY filterChanged)
     Q_PROPERTY(bool pinnedOnly READ pinnedOnly WRITE setPinnedOnly NOTIFY filterChanged)
     Q_PROPERTY(bool newestFirst READ newestFirst WRITE setNewestFirst NOTIFY filterChanged)
+    Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY filterChanged)
 
 public:
     enum Role {
@@ -60,9 +61,11 @@ public:
     QString kindFilter() const { return kindFilter_; }
     bool pinnedOnly() const { return pinnedOnly_; }
     bool newestFirst() const { return newestFirst_; }
+    QString searchText() const { return searchText_; }
     Q_INVOKABLE void setKindFilter(const QString& kind);
     Q_INVOKABLE void setPinnedOnly(bool pinned);
     Q_INVOKABLE void setNewestFirst(bool newest);
+    Q_INVOKABLE void setSearchText(const QString& text);
 
     // Дії. Ідентифікують запис за id, а не за номером рядка: рядки зсуваються.
     Q_INVOKABLE void addNote(const QString& text, bool pinned = false);
@@ -107,6 +110,7 @@ private:
     QString kindFilter_ = QStringLiteral("all");
     bool pinnedOnly_ = false;
     bool newestFirst_ = true;
+    QString searchText_;
 };
 
 } // namespace notebar
