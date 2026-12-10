@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +18,16 @@ Bytes pbkdf2HmacSha256(std::string_view password, const Bytes& salt, std::uint32
 
 std::string toHex(const Bytes& bytes);
 bool constantTimeEqual(const Bytes& a, const Bytes& b) noexcept;
+
+struct AesGcmResult {
+    Bytes ciphertext;
+    std::array<std::uint8_t, 16> tag{};
+};
+
+AesGcmResult aes256GcmEncrypt(const Bytes& key, const Bytes& nonce, const Bytes& plaintext,
+                              const Bytes& associatedData);
+Bytes aes256GcmDecrypt(const Bytes& key, const Bytes& nonce, const Bytes& ciphertext,
+                       const Bytes& associatedData, const std::array<std::uint8_t, 16>& tag);
 
 // Windows: DPAPI (CryptProtectData), ключ прив'язаний до облікового запису.
 // Інші системи (лише розробка): дані повертаються без змін.

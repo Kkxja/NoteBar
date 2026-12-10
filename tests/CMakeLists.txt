@@ -7,6 +7,7 @@ endfunction()
 
 notebar_add_test(test_crypto)
 notebar_add_test(test_auth)
+notebar_add_test(test_export)
 notebar_add_test(test_database)
 notebar_add_test(test_integrity_guard)
 notebar_add_test(test_item_repository)

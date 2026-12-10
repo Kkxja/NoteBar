@@ -217,6 +217,124 @@ bool constantTimeEqual(const Bytes& a, const Bytes& b) noexcept {
     return difference == 0;
 }
 
+namespace {
+
+#ifdef _WIN32
+struct BCryptHandles {
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    BCRYPT_KEY_HANDLE key = nullptr;
+    std::vector<UCHAR> object;
+    ~BCryptHandles() {
+        if (key != nullptr) BCryptDestroyKey(key);
+        if (algorithm != nullptr) BCryptCloseAlgorithmProvider(algorithm, 0);
+    }
+};
+
+void makeAesGcmKey(const Bytes& key, BCryptHandles& handles) {
+    if (key.size() != 32) {
+        throw std::invalid_argument("AES-256 key must contain 32 bytes");
+    }
+    NTSTATUS status = BCryptOpenAlgorithmProvider(&handles.algorithm, BCRYPT_AES_ALGORITHM,
+                                                   nullptr, 0);
+    if (!BCRYPT_SUCCESS(status)) {
+        throw std::runtime_error("cannot open AES provider");
+    }
+    status = BCryptSetProperty(handles.algorithm, BCRYPT_CHAINING_MODE,
+                               reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)),
+                               sizeof(BCRYPT_CHAIN_MODE_GCM), 0);
+    if (!BCRYPT_SUCCESS(status)) {
+        throw std::runtime_error("cannot enable AES-GCM mode");
+    }
+    ULONG objectSize = 0;
+    ULONG resultSize = 0;
+    status = BCryptGetProperty(handles.algorithm, BCRYPT_OBJECT_LENGTH,
+                               reinterpret_cast<PUCHAR>(&objectSize), sizeof(objectSize),
+                               &resultSize, 0);
+    if (!BCRYPT_SUCCESS(status) || objectSize == 0) {
+        throw std::runtime_error("cannot query AES key object size");
+    }
+    handles.object.resize(objectSize);
+    status = BCryptGenerateSymmetricKey(handles.algorithm, &handles.key, handles.object.data(),
+                                        objectSize, const_cast<PUCHAR>(key.data()),
+                                        static_cast<ULONG>(key.size()), 0);
+    if (!BCRYPT_SUCCESS(status)) {
+        throw std::runtime_error("cannot create AES key");
+    }
+}
+#endif
+
+} // namespace
+
+AesGcmResult aes256GcmEncrypt(const Bytes& key, const Bytes& nonce, const Bytes& plaintext,
+                              const Bytes& associatedData) {
+#ifdef _WIN32
+    if (nonce.size() != 12 || plaintext.size() > std::numeric_limits<ULONG>::max() ||
+        associatedData.size() > std::numeric_limits<ULONG>::max()) {
+        throw std::invalid_argument("invalid AES-GCM input size");
+    }
+    BCryptHandles handles;
+    makeAesGcmKey(key, handles);
+    AesGcmResult result;
+    result.ciphertext.resize(plaintext.size());
+    UCHAR emptyBuffer = 0;
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
+    BCRYPT_INIT_AUTH_MODE_INFO(info);
+    info.pbNonce = const_cast<PUCHAR>(nonce.data());
+    info.cbNonce = static_cast<ULONG>(nonce.size());
+    info.pbAuthData = const_cast<PUCHAR>(associatedData.data());
+    info.cbAuthData = static_cast<ULONG>(associatedData.size());
+    info.pbTag = result.tag.data();
+    info.cbTag = static_cast<ULONG>(result.tag.size());
+    ULONG written = 0;
+    const NTSTATUS status = BCryptEncrypt(
+        handles.key, const_cast<PUCHAR>(plaintext.data()), static_cast<ULONG>(plaintext.size()),
+        &info, nullptr, 0, result.ciphertext.empty() ? &emptyBuffer : result.ciphertext.data(),
+        static_cast<ULONG>(result.ciphertext.size()),
+        &written, 0);
+    if (!BCRYPT_SUCCESS(status) || written != result.ciphertext.size()) {
+        throw std::runtime_error("AES-GCM encryption failed");
+    }
+    return result;
+#else
+    (void)key; (void)nonce; (void)plaintext; (void)associatedData;
+    throw std::runtime_error("AES-GCM is available only on Windows builds");
+#endif
+}
+
+Bytes aes256GcmDecrypt(const Bytes& key, const Bytes& nonce, const Bytes& ciphertext,
+                       const Bytes& associatedData, const std::array<std::uint8_t, 16>& tag) {
+#ifdef _WIN32
+    if (nonce.size() != 12 || ciphertext.size() > std::numeric_limits<ULONG>::max() ||
+        associatedData.size() > std::numeric_limits<ULONG>::max()) {
+        throw std::invalid_argument("invalid AES-GCM input size");
+    }
+    BCryptHandles handles;
+    makeAesGcmKey(key, handles);
+    Bytes plaintext(ciphertext.size());
+    UCHAR emptyBuffer = 0;
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
+    BCRYPT_INIT_AUTH_MODE_INFO(info);
+    info.pbNonce = const_cast<PUCHAR>(nonce.data());
+    info.cbNonce = static_cast<ULONG>(nonce.size());
+    info.pbAuthData = const_cast<PUCHAR>(associatedData.data());
+    info.cbAuthData = static_cast<ULONG>(associatedData.size());
+    info.pbTag = const_cast<PUCHAR>(tag.data());
+    info.cbTag = static_cast<ULONG>(tag.size());
+    ULONG written = 0;
+    const NTSTATUS status = BCryptDecrypt(
+        handles.key, const_cast<PUCHAR>(ciphertext.data()), static_cast<ULONG>(ciphertext.size()),
+        &info, nullptr, 0, plaintext.empty() ? &emptyBuffer : plaintext.data(),
+        static_cast<ULONG>(plaintext.size()), &written, 0);
+    if (!BCRYPT_SUCCESS(status) || written != plaintext.size()) {
+        throw std::runtime_error("encrypted file authentication failed");
+    }
+    return plaintext;
+#else
+    (void)key; (void)nonce; (void)ciphertext; (void)associatedData; (void)tag;
+    throw std::runtime_error("AES-GCM is available only on Windows builds");
+#endif
+}
+
 #ifdef _WIN32
 
 namespace {

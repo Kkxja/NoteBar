@@ -16,11 +16,13 @@
 #include "app/SingleInstance.h"
 #include "controllers/AuthController.h"
 #include "controllers/DockController.h"
+#include "controllers/ExportController.h"
 #include "controllers/ItemListModel.h"
 #include "platform/win/ClipboardListener.h"
 #include "services/ClipboardService.h"
 #include "services/AuthService.h"
 #include "services/ExpiryCollector.h"
+#include "services/ExportService.h"
 #include "services/ItemService.h"
 #include "services/WriterThread.h"
 #include "storage/Database.h"
@@ -130,6 +132,9 @@ int main(int argc, char* argv[]) {
             SqliteItemRepository readRepository(*opened.database);
             ItemListModel model(readRepository, itemService, images, writer);
             AuthController authController(authService);
+            ExportService readerExport(readRepository, images);
+            ExportService writerExport(repository, images);
+            ExportController exportController(readerExport, writerExport, writer, model);
 
             // Налаштування панелі поки типові (сторона, ширина, затримки).
             DockController dock;
@@ -159,8 +164,10 @@ int main(int argc, char* argv[]) {
             engine.rootContext()->setContextProperty(QStringLiteral("itemModel"), &model);
             engine.rootContext()->setContextProperty(QStringLiteral("dock"), &dock);
             engine.rootContext()->setContextProperty(QStringLiteral("auth"), &authController);
+            engine.rootContext()->setContextProperty(QStringLiteral("backup"), &exportController);
             QObject::connect(&authController, &AuthController::sessionStarted, &app,
-                             [&model, &listener, &cleanupTimer, &scheduleCleanup](qlonglong id) {
+                             [&model, &repository, &listener, &cleanupTimer, &scheduleCleanup](qlonglong id) {
+                                 repository.setUserId(id);
                                  model.switchProfile(id);
                                  if (!listener.start()) {
                                      qWarning() << "Clipboard capture is unavailable on this platform";

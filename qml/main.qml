@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "components"
 import "theme" as Theme
@@ -72,6 +73,10 @@ ApplicationWindow {
                         onClicked: auth.logout()
                     }
                     ToolButton {
+                        text: qsTr("Backup")
+                        onClicked: backupPanel.visible = !backupPanel.visible
+                    }
+                    ToolButton {
                         text: qsTr("Вийти")
                         onClicked: Qt.quit()
                     }
@@ -140,6 +145,41 @@ ApplicationWindow {
                 placeholderText: qsTr("Пошук")
                 text: itemModel.searchText
                 onTextEdited: itemModel.searchText = text
+            }
+
+            Pane {
+                id: backupPanel
+                visible: false
+                Layout.fillWidth: true
+                contentItem: ColumnLayout {
+                    Label { text: qsTr("Encrypted backup") }
+                    TextField {
+                        id: backupPassword
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Backup password (at least 8 characters)")
+                        echoMode: TextInput.Password
+                    }
+                    RowLayout {
+                        Button { text: qsTr("Export"); enabled: backupPassword.text.length >= 8; onClicked: exportDialog.open() }
+                        Button { text: qsTr("Import"); enabled: backupPassword.text.length >= 8; onClicked: importDialog.open() }
+                    }
+                }
+            }
+
+            FileDialog {
+                id: exportDialog
+                fileMode: FileDialog.SaveFile
+                title: qsTr("Save encrypted backup")
+                nameFilters: [qsTr("NoteBar backup (*.nbex)")]
+                defaultSuffix: "nbex"
+                onAccepted: backup.exportTo(selectedFile, backupPassword.text)
+            }
+            FileDialog {
+                id: importDialog
+                fileMode: FileDialog.OpenFile
+                title: qsTr("Import backup")
+                nameFilters: [qsTr("NoteBar backup (*.nbex)")]
+                onAccepted: backup.importFrom(selectedFile, backupPassword.text)
             }
 
             Pane {
@@ -366,5 +406,10 @@ ApplicationWindow {
             authErrorLabel.text = ""
             passwordField.clear()
         }
+    }
+
+    Connections {
+        target: backup
+        function onOperationFinished(success, message) { toast.show(message) }
     }
 }

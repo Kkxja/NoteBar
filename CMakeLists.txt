@@ -56,6 +56,7 @@ add_library(notebar_core STATIC
     src/app/SingleInstance.cpp
     src/controllers/DockController.cpp
     src/controllers/AuthController.cpp
+    src/controllers/ExportController.cpp
     src/controllers/ItemListModel.cpp
     src/platform/win/ClipboardListener.cpp
     src/platform/win/DockGeometry.cpp
@@ -63,6 +64,7 @@ add_library(notebar_core STATIC
     src/services/ClipboardService.cpp
     src/services/AuthService.cpp
     src/services/ExpiryCollector.cpp
+    src/services/ExportService.cpp
     src/services/ItemService.cpp
     src/services/TextItem.cpp
     src/services/UrlDetector.cpp

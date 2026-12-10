@@ -14,6 +14,7 @@ private slots:
     void randomBytesHaveRequestedSizeAndDiffer();
     void constantTimeEqualComparesContent();
     void dpapiRoundTrip();
+    void aes256GcmNistEmptyMessageVector();
 };
 
 void TestCrypto::sha256KnownVectors() {
@@ -61,6 +62,18 @@ void TestCrypto::dpapiRoundTrip() {
     QVERIFY(blob != plain);
 #endif
     QVERIFY(crypto::dpapiUnprotect(blob) == plain);
+}
+
+void TestCrypto::aes256GcmNistEmptyMessageVector() {
+#ifdef _WIN32
+    const crypto::Bytes key(32, 0);
+    const crypto::Bytes nonce(12, 0);
+    const auto encrypted = crypto::aes256GcmEncrypt(key, nonce, {}, {});
+    QCOMPARE(QString::fromStdString(crypto::toHex(
+                 crypto::Bytes(encrypted.tag.begin(), encrypted.tag.end()))),
+             QStringLiteral("530f8afbc74536b9a963b4f1c4cb738b"));
+    QVERIFY(crypto::aes256GcmDecrypt(key, nonce, encrypted.ciphertext, {}, encrypted.tag).empty());
+#endif
 }
 
 QTEST_APPLESS_MAIN(TestCrypto)
