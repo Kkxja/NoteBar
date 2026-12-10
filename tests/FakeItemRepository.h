@@ -31,7 +31,9 @@ public:
     std::vector<ClipItem> list(const ItemQuery& query) const override {
         std::vector<ClipItem> result;
         for (const auto& entry : items_) {
-            if (matches(entry.second, query.filter)) {
+            if (matches(entry.second, query.filter) &&
+                (!query.folder.has_value() || entry.second.folder == *query.folder) &&
+                (!query.foldersOnly || !entry.second.folder.empty())) {
                 result.push_back(entry.second);
             }
         }

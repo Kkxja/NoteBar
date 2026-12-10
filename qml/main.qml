@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -77,21 +79,53 @@ ApplicationWindow {
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8
 
-                ComboBox {
-                    id: kindFilter
-                    Layout.fillWidth: true
-                    model: [qsTr("Усе"), qsTr("Текст"), qsTr("Посилання"), qsTr("Медіа")]
-                    onCurrentIndexChanged: itemModel.kindFilter = ["all", "text", "url", "image"][currentIndex]
-                }
-                CheckBox {
-                    text: qsTr("Закріплені")
-                    checked: itemModel.pinnedOnly
-                    onToggled: itemModel.pinnedOnly = checked
+                ButtonGroup { id: kindGroup }
+                Repeater {
+                    model: [
+                        { label: qsTr("Усе"), kind: "all" },
+                        { label: qsTr("Текст"), kind: "text" },
+                        { label: qsTr("URL"), kind: "url" },
+                        { label: qsTr("Медіа"), kind: "image" }
+                    ]
+                    ToolButton {
+                        required property var modelData
+                        text: modelData.label
+                        checkable: true
+                        checked: itemModel.kindFilter === modelData.kind
+                        ButtonGroup.group: kindGroup
+                        onClicked: itemModel.kindFilter = modelData.kind
+                    }
                 }
                 ToolButton {
                     text: itemModel.newestFirst ? qsTr("Спочатку нові") : qsTr("Спочатку старі")
                     onClicked: itemModel.newestFirst = !itemModel.newestFirst
                 }
+            }
+
+            TabBar {
+                id: contentTabs
+                Layout.fillWidth: true
+                currentIndex: 0
+                TabButton { text: qsTr("Останні") }
+                TabButton { text: qsTr("Закріплені") }
+                TabButton { text: qsTr("Папки") }
+                onCurrentIndexChanged: {
+                    itemModel.pinnedOnly = currentIndex === 1
+                    itemModel.foldersOnly = currentIndex === 2
+                    if (currentIndex !== 2) itemModel.folderFilter = ""
+                }
+            }
+
+            ComboBox {
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                visible: contentTabs.currentIndex === 2
+                editable: true
+                model: itemModel.folderNames
+                displayText: itemModel.folderFilter.length > 0 ? itemModel.folderFilter : qsTr("Усі папки")
+                onAccepted: itemModel.folderFilter = currentText
+                onActivated: itemModel.folderFilter = currentText
             }
 
             TextField {

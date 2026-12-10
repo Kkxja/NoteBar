@@ -65,6 +65,7 @@ public:
     // Дата створення лишається, закріплення теж; термін незакріпленого запису
     // продовжується, бо редагування є активністю.
     TextOutcome editText(std::int64_t id, const std::string& text);
+    bool setFolder(std::int64_t id, const std::string& folder);
 
 private:
     std::optional<std::int64_t> expiryFor(std::int64_t now) const;

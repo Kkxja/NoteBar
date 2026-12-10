@@ -18,12 +18,13 @@ struct ClipItem {
     std::int64_t createdAt = 0;     // Unix-час, секунди (UTC)
     bool pinned = false;
     std::optional<std::int64_t> expiresAt; // nullopt — не спливає (закріплені)
+    std::string folder;
 };
 
 inline bool operator==(const ClipItem& a, const ClipItem& b) {
     return a.id == b.id && a.kind == b.kind && a.content == b.content &&
            a.imagePath == b.imagePath && a.hash == b.hash && a.createdAt == b.createdAt &&
-           a.pinned == b.pinned && a.expiresAt == b.expiresAt;
+           a.pinned == b.pinned && a.expiresAt == b.expiresAt && a.folder == b.folder;
 }
 
 inline bool operator!=(const ClipItem& a, const ClipItem& b) {

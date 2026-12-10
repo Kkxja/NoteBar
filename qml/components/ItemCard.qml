@@ -13,6 +13,7 @@ Frame {
     required property url imageUrl
     required property bool pinned
     required property date createdAt
+    required property string folderName
 
     readonly property bool isImage: kind === "image"
     readonly property int maxExpandedChars: 20000
@@ -170,6 +171,16 @@ Frame {
                 text: qsTr("Редагувати")
                 flat: true
                 onClicked: card.startEditing()
+            }
+            TextField {
+                Layout.preferredWidth: 110
+                placeholderText: card.folderName.length ? card.folderName : qsTr("Папка")
+                text: ""
+                selectByMouse: true
+                onAccepted: {
+                    itemModel.setFolder(card.itemId, text)
+                    clear()
+                }
             }
             Item {
                 Layout.fillWidth: true

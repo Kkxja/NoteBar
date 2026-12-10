@@ -148,6 +148,7 @@ private slots:
     void dataSurvivesReopeningTheFile();
     void hostileHashIsTreatedAsData();
     void searchesFullTextAndUpdatesIndex();
+    void storesAndFiltersFolders();
 };
 
 void TestSqliteItemRepository::dataSurvivesReopeningTheFile() {
@@ -198,6 +199,28 @@ void TestSqliteItemRepository::searchesFullTextAndUpdatesIndex() {
 
     query.searchText = "updated*";
     QCOMPARE(f.repository.list(query).size(), std::size_t{1});
+}
+
+void TestSqliteItemRepository::storesAndFiltersFolders() {
+    SqliteFixture f;
+    ClipItem first = contract::makeItem(ItemKind::Text, "one", 1);
+    first.folder = "Work";
+    const auto workId = f.repository.add(first);
+    f.repository.add(contract::makeItem(ItemKind::Text, "two", 2));
+
+    const auto loaded = f.repository.get(workId);
+    QVERIFY(loaded.has_value());
+    QCOMPARE(QString::fromStdString(loaded->folder), QStringLiteral("Work"));
+
+    ItemQuery query;
+    query.folder = "Work";
+    const auto filtered = f.repository.list(query);
+    QCOMPARE(filtered.size(), std::size_t{1});
+    QCOMPARE(filtered.front().id, workId);
+    query.foldersOnly = true;
+    QCOMPARE(f.repository.list(query).size(), std::size_t{1});
+    query.folder = "Other";
+    QVERIFY(f.repository.list(query).empty());
 }
 
 int main(int argc, char** argv) {

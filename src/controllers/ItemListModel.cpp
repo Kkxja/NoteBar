@@ -76,6 +76,10 @@ int ItemListModel::rowCount(const QModelIndex& parent) const {
     return parent.isValid() ? 0 : static_cast<int>(rows_.size());
 }
 
+QStringList ItemListModel::folderNames() const {
+    return folderNames_;
+}
+
 QVariant ItemListModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() < 0 || index.row() >= rowCount()) {
         return {};
@@ -99,6 +103,8 @@ QVariant ItemListModel::data(const QModelIndex& index, int role) const {
         return item.pinned;
     case CreatedAtRole:
         return QDateTime::fromSecsSinceEpoch(item.createdAt);
+    case FolderRole:
+        return QString::fromUtf8(item.folder.data(), static_cast<qsizetype>(item.folder.size()));
     default:
         return {};
     }
@@ -113,6 +119,7 @@ QHash<int, QByteArray> ItemListModel::roleNames() const {
         {ImageUrlRole, "imageUrl"},
         {PinnedRole, "pinned"},
         {CreatedAtRole, "createdAt"},
+        {FolderRole, "folderName"},
     };
 }
 
@@ -166,6 +173,33 @@ void ItemListModel::setSearchText(const QString& text) {
     searchText_ = text;
     emit filterChanged();
     reload();
+}
+
+void ItemListModel::setFolderFilter(const QString& folder) {
+    if (folderFilter_ == folder) {
+        return;
+    }
+    folderFilter_ = folder;
+    emit filterChanged();
+    reload();
+}
+
+void ItemListModel::setFoldersOnly(bool enabled) {
+    if (foldersOnly_ == enabled) {
+        return;
+    }
+    foldersOnly_ = enabled;
+    emit filterChanged();
+    reload();
+}
+
+void ItemListModel::setFolder(qlonglong id, const QString& folder) {
+    const std::string utf8 = folder.trimmed().toUtf8().toStdString();
+    runOnWriter([this, id, utf8] {
+        if (!service_.setFolder(id, utf8)) {
+            reportFailure(tr("Не вдалося перемістити запис до папки"));
+        }
+    });
 }
 
 void ItemListModel::removeItem(qlonglong id) {
@@ -240,7 +274,26 @@ void ItemListModel::requestRefresh() {
 void ItemListModel::reload() {
     refreshPending_.store(false); // запити під час читання призначать ще одне оновлення
     try {
+        ItemQuery foldersQuery;
+        const std::vector<ClipItem> allItems = reader_.list(foldersQuery);
+        folderNames_.clear();
+        for (const ClipItem& item : allItems) {
+            if (item.folder.empty()) {
+                continue;
+            }
+            const QString name = QString::fromUtf8(item.folder.data(),
+                                                    static_cast<qsizetype>(item.folder.size()));
+            if (!folderNames_.contains(name)) {
+                folderNames_.push_back(name);
+            }
+        }
+        folderNames_.sort(Qt::CaseInsensitive);
+
         ItemQuery query;
+        if (!folderFilter_.isEmpty()) {
+            query.folder = folderFilter_.toUtf8().toStdString();
+        }
+        query.foldersOnly = foldersOnly_;
         const QStringList terms = searchText_.toCaseFolded().split(
             QRegularExpression(QStringLiteral("[^\\p{L}\\p{N}_]+")), Qt::SkipEmptyParts);
         for (const QString& term : terms) {

@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <atomic>
@@ -35,6 +36,9 @@ class ItemListModel : public QAbstractListModel {
     Q_PROPERTY(bool pinnedOnly READ pinnedOnly WRITE setPinnedOnly NOTIFY filterChanged)
     Q_PROPERTY(bool newestFirst READ newestFirst WRITE setNewestFirst NOTIFY filterChanged)
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY filterChanged)
+    Q_PROPERTY(QString folderFilter READ folderFilter WRITE setFolderFilter NOTIFY filterChanged)
+    Q_PROPERTY(bool foldersOnly READ foldersOnly WRITE setFoldersOnly NOTIFY filterChanged)
+    Q_PROPERTY(QStringList folderNames READ folderNames NOTIFY reloaded)
 
 public:
     enum Role {
@@ -45,6 +49,7 @@ public:
         ImageUrlRole,              // file:// URL PNG-файлу, лише для зображень
         PinnedRole,
         CreatedAtRole,             // QDateTime
+        FolderRole,
     };
 
     static constexpr std::size_t kMaxRows = 500;
@@ -62,10 +67,16 @@ public:
     bool pinnedOnly() const { return pinnedOnly_; }
     bool newestFirst() const { return newestFirst_; }
     QString searchText() const { return searchText_; }
+    QString folderFilter() const { return folderFilter_; }
+    bool foldersOnly() const { return foldersOnly_; }
+    QStringList folderNames() const;
     Q_INVOKABLE void setKindFilter(const QString& kind);
     Q_INVOKABLE void setPinnedOnly(bool pinned);
     Q_INVOKABLE void setNewestFirst(bool newest);
     Q_INVOKABLE void setSearchText(const QString& text);
+    Q_INVOKABLE void setFolderFilter(const QString& folder);
+    Q_INVOKABLE void setFoldersOnly(bool enabled);
+    Q_INVOKABLE void setFolder(qlonglong id, const QString& folder);
 
     // Дії. Ідентифікують запис за id, а не за номером рядка: рядки зсуваються.
     Q_INVOKABLE void addNote(const QString& text, bool pinned = false);
@@ -111,6 +122,9 @@ private:
     bool pinnedOnly_ = false;
     bool newestFirst_ = true;
     QString searchText_;
+    QString folderFilter_;
+    bool foldersOnly_ = false;
+    QStringList folderNames_;
 };
 
 } // namespace notebar

@@ -10,7 +10,7 @@ namespace notebar {
 namespace {
 
 constexpr const char* kSelectItems =
-    "select id, kind, content, image_path, hash, created_at, pinned, expires_at from items";
+    "select id, kind, content, image_path, hash, created_at, pinned, expires_at, folder from items";
 
 struct WhereClause {
     std::string sql; // порожній або " where ... and ..."
@@ -76,6 +76,7 @@ void bindItemFields(Statement& statement, const ClipItem& item) {
     statement.bindInt(5, item.createdAt);
     statement.bindInt(6, item.pinned ? 1 : 0);
     bindOptionalInt(statement, 7, item.expiresAt);
+    statement.bindText(8, item.folder);
 }
 
 ClipItem readRow(const Statement& statement) {
@@ -94,6 +95,7 @@ ClipItem readRow(const Statement& statement) {
     if (!statement.isNull(7)) {
         item.expiresAt = statement.columnInt(7);
     }
+    item.folder = statement.columnText(8);
     return item;
 }
 
@@ -102,8 +104,8 @@ ClipItem readRow(const Statement& statement) {
 std::int64_t SqliteItemRepository::add(const ClipItem& item) {
     validateForStorage(item);
     Statement statement = db_.prepare(
-        "insert into items (kind, content, image_path, hash, created_at, pinned, expires_at) "
-        "values (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
+        "insert into items (kind, content, image_path, hash, created_at, pinned, expires_at, folder) "
+        "values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)");
     bindItemFields(statement, item);
     statement.step();
     return db_.lastInsertRowId();
@@ -122,9 +124,20 @@ std::vector<ClipItem> SqliteItemRepository::list(const ItemQuery& query) const {
     const WhereClause where = buildWhere(query.filter);
 
     std::string sql = std::string(kSelectItems) + where.sql;
+    bool hasPredicate = !where.sql.empty();
+    const auto addPredicate = [&sql, &hasPredicate](const std::string& predicate) {
+        sql += hasPredicate ? " and " : " where ";
+        sql += predicate;
+        hasPredicate = true;
+    };
+    if (query.foldersOnly) {
+        addPredicate("folder <> ''");
+    }
+    if (query.folder.has_value()) {
+        addPredicate("folder = ?");
+    }
     if (!query.searchText.empty()) {
-        sql += where.sql.empty() ? " where " : " and ";
-        sql += "id in (select rowid from items_fts where items_fts match ?)";
+        addPredicate("id in (select rowid from items_fts where items_fts match ?)");
     }
     sql += " order by ";
     if (query.pinnedFirst) {
@@ -139,7 +152,11 @@ std::vector<ClipItem> SqliteItemRepository::list(const ItemQuery& query) const {
 
     Statement statement = db_.prepare(sql);
     bindParams(statement, where.params);
-    const int searchIndex = static_cast<int>(where.params.size()) + 1;
+    int nextParameter = static_cast<int>(where.params.size()) + 1;
+    if (query.folder.has_value()) {
+        statement.bindText(nextParameter++, *query.folder);
+    }
+    const int searchIndex = nextParameter;
     if (!query.searchText.empty()) {
         statement.bindText(searchIndex, query.searchText);
     }
@@ -169,9 +186,9 @@ bool SqliteItemRepository::update(const ClipItem& item) {
     validateForStorage(item);
     Statement statement = db_.prepare(
         "update items set kind = ?1, content = ?2, image_path = ?3, hash = ?4, "
-        "created_at = ?5, pinned = ?6, expires_at = ?7 where id = ?8");
+        "created_at = ?5, pinned = ?6, expires_at = ?7, folder = ?8 where id = ?9");
     bindItemFields(statement, item);
-    statement.bindInt(8, item.id);
+    statement.bindInt(9, item.id);
     statement.step();
     return db_.changes() > 0;
 }

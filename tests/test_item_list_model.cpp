@@ -85,6 +85,7 @@ class TestItemListModel : public QObject {
 private slots:
     void loadsPinnedFirstThenNewest();
     void filtersAndSortsRows();
+    void filtersAndAssignsFolders();
     void exposesRolesForTextUrlAndImage();
     void truncatesLongPreviewsOnCharacterBoundaries();
     void addNoteAppearsAfterRefresh();
@@ -141,6 +142,22 @@ void TestItemListModel::filtersAndSortsRows() {
     env.model.setPinnedOnly(false);
     env.model.setNewestFirst(false);
     QCOMPARE(previewAt(env.model, 0), QStringLiteral("older"));
+}
+
+void TestItemListModel::filtersAndAssignsFolders() {
+    Env env;
+    const auto first = env.repository.add(textItem("one", 100));
+    env.repository.add(textItem("two", 200));
+    QVERIFY(env.service.setFolder(first, "Projects"));
+
+    env.model.setFoldersOnly(true);
+    QCOMPARE(env.model.rowCount(), 1);
+    QCOMPARE(roleAt(env.model, 0, ItemListModel::FolderRole).toString(), QStringLiteral("Projects"));
+    QCOMPARE(env.model.folderNames(), QStringList{QStringLiteral("Projects")});
+
+    env.model.setFolderFilter(QStringLiteral("Missing"));
+    QVERIFY(env.model.rowCount() == 0);
+    QCOMPARE(env.model.folderNames(), QStringList{QStringLiteral("Projects")});
 }
 
 void TestItemListModel::exposesRolesForTextUrlAndImage() {

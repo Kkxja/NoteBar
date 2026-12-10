@@ -88,6 +88,18 @@ TextOutcome ItemService::editText(std::int64_t id, const std::string& text) {
     return repository_.update(*item) ? TextOutcome::Ok : TextOutcome::NotFound;
 }
 
+bool ItemService::setFolder(std::int64_t id, const std::string& folder) {
+    if (folder.size() > 128 || folder.find_first_of("\\/\r\n\t") != std::string::npos) {
+        return false;
+    }
+    std::optional<ClipItem> item = repository_.get(id);
+    if (!item.has_value()) {
+        return false;
+    }
+    item->folder = folder;
+    return repository_.update(*item);
+}
+
 std::optional<std::int64_t> ItemService::expiryFor(std::int64_t now) const {
     if (!policy_.unpinnedLifetimeSeconds.has_value()) {
         return std::nullopt;

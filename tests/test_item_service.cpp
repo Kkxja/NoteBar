@@ -65,6 +65,7 @@ private slots:
     void editChangesTextKindAndHash();
     void editKeepsPinnedItemWithoutExpiry();
     void editRejectsInvalidRequests();
+    void assignsAndValidatesFolderNames();
     void worksEndToEndOnSqlite();
 };
 
@@ -246,6 +247,15 @@ void TestItemService::editRejectsInvalidRequests() {
     const std::optional<ClipItem> item = f.repository.get(textId);
     QVERIFY(item.has_value());
     QCOMPARE(QString::fromStdString(item->content), QStringLiteral("keep")); // не змінився
+}
+
+void TestItemService::assignsAndValidatesFolderNames() {
+    Fixture f;
+    const std::int64_t id = *f.service.addText("note").id;
+    QVERIFY(f.service.setFolder(id, "Projects"));
+    QCOMPARE(QString::fromStdString(f.repository.get(id)->folder), QStringLiteral("Projects"));
+    QVERIFY(!f.service.setFolder(id, "invalid\\path"));
+    QVERIFY(!f.service.setFolder(id + 10, "Missing"));
 }
 
 void TestItemService::worksEndToEndOnSqlite() {

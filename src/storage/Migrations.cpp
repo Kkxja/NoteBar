@@ -65,7 +65,12 @@ create trigger items_fts_update after update of content on items
 end;
 )sql";
 
-constexpr std::array<Migration, 2> kMigrations{{{1, kMigration1}, {2, kMigration2}}};
+constexpr std::string_view kMigration3 = R"sql(
+alter table items add column folder text not null default '';
+create index idx_items_folder_created on items (folder, created_at desc);
+)sql";
+
+constexpr std::array<Migration, 3> kMigrations{{{1, kMigration1}, {2, kMigration2}, {3, kMigration3}}};
 
 } // namespace
 
