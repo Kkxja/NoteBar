@@ -127,6 +127,37 @@ void ItemListModel::addNote(const QString& text, bool pinned) {
     });
 }
 
+void ItemListModel::setKindFilter(const QString& kind) {
+    if (kind != QStringLiteral("all") && kind != QStringLiteral("text") &&
+        kind != QStringLiteral("url") && kind != QStringLiteral("image")) {
+        return;
+    }
+    if (kindFilter_ == kind) {
+        return;
+    }
+    kindFilter_ = kind;
+    emit filterChanged();
+    reload();
+}
+
+void ItemListModel::setPinnedOnly(bool pinned) {
+    if (pinnedOnly_ == pinned) {
+        return;
+    }
+    pinnedOnly_ = pinned;
+    emit filterChanged();
+    reload();
+}
+
+void ItemListModel::setNewestFirst(bool newest) {
+    if (newestFirst_ == newest) {
+        return;
+    }
+    newestFirst_ = newest;
+    emit filterChanged();
+    reload();
+}
+
 void ItemListModel::removeItem(qlonglong id) {
     // Запису вже немає: бажаний стан досягнуто, повідомляти нема про що.
     runOnWriter([this, id] { service_.remove(id); });
@@ -200,7 +231,18 @@ void ItemListModel::reload() {
     refreshPending_.store(false); // запити під час читання призначать ще одне оновлення
     try {
         ItemQuery query;
-        query.pinnedFirst = true;
+        if (kindFilter_ == QStringLiteral("text")) {
+            query.filter.kind = ItemKind::Text;
+        } else if (kindFilter_ == QStringLiteral("url")) {
+            query.filter.kind = ItemKind::Url;
+        } else if (kindFilter_ == QStringLiteral("image")) {
+            query.filter.kind = ItemKind::Image;
+        }
+        if (pinnedOnly_) {
+            query.filter.pinned = true;
+        }
+        query.pinnedFirst = newestFirst_ && !pinnedOnly_;
+        query.order = newestFirst_ ? SortOrder::NewestFirst : SortOrder::OldestFirst;
         query.limit = kMaxRows;
         applyItems(reader_.list(query));
     } catch (const std::exception& e) {
@@ -277,6 +319,10 @@ void ItemListModel::applyItems(std::vector<ClipItem> fresh) {
         }
 
         if (from < rows_.size()) {
+            if (from == target) {
+                updateRowIfChanged(target, fresh[target]);
+                continue;
+            }
             beginMoveRows(QModelIndex(), static_cast<int>(from), static_cast<int>(from),
                           QModelIndex(), static_cast<int>(target));
             std::rotate(rows_.begin() + static_cast<std::ptrdiff_t>(target),

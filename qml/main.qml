@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "components"
+import "theme" as Theme
 
 ApplicationWindow {
     id: root
@@ -9,7 +10,7 @@ ApplicationWindow {
     // Вікно показує C++ (DockController::attachWindow) після застосування стилю й геометрії.
     visible: false
     title: qsTr("NoteBar")
-    color: palette.window
+    color: Theme.Theme.window
 
     onActiveChanged: dock.setActive(active)
 
@@ -71,6 +72,28 @@ ApplicationWindow {
             }
 
             // Панель додавання нотатки вручну.
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+
+                ComboBox {
+                    id: kindFilter
+                    Layout.fillWidth: true
+                    model: [qsTr("Усе"), qsTr("Текст"), qsTr("Посилання"), qsTr("Медіа")]
+                    onCurrentIndexChanged: itemModel.kindFilter = ["all", "text", "url", "image"][currentIndex]
+                }
+                CheckBox {
+                    text: qsTr("Закріплені")
+                    checked: itemModel.pinnedOnly
+                    onToggled: itemModel.pinnedOnly = checked
+                }
+                ToolButton {
+                    text: itemModel.newestFirst ? qsTr("Спочатку нові") : qsTr("Спочатку старі")
+                    onClicked: itemModel.newestFirst = !itemModel.newestFirst
+                }
+            }
+
             Pane {
                 id: addPanel
 

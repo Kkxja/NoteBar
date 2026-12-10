@@ -31,6 +31,9 @@ namespace notebar {
 class ItemListModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(QString kindFilter READ kindFilter WRITE setKindFilter NOTIFY filterChanged)
+    Q_PROPERTY(bool pinnedOnly READ pinnedOnly WRITE setPinnedOnly NOTIFY filterChanged)
+    Q_PROPERTY(bool newestFirst READ newestFirst WRITE setNewestFirst NOTIFY filterChanged)
 
 public:
     enum Role {
@@ -54,6 +57,12 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int count() const { return rowCount(); }
+    QString kindFilter() const { return kindFilter_; }
+    bool pinnedOnly() const { return pinnedOnly_; }
+    bool newestFirst() const { return newestFirst_; }
+    Q_INVOKABLE void setKindFilter(const QString& kind);
+    Q_INVOKABLE void setPinnedOnly(bool pinned);
+    Q_INVOKABLE void setNewestFirst(bool newest);
 
     // Дії. Ідентифікують запис за id, а не за номером рядка: рядки зсуваються.
     Q_INVOKABLE void addNote(const QString& text, bool pinned = false);
@@ -73,6 +82,7 @@ signals:
     void countChanged();
     void reloaded();
     void actionFailed(const QString& message);
+    void filterChanged();
 
 private:
     struct Row {
@@ -94,6 +104,9 @@ private:
     WriterThread& writer_;
     std::vector<Row> rows_;
     std::atomic<bool> refreshPending_{false};
+    QString kindFilter_ = QStringLiteral("all");
+    bool pinnedOnly_ = false;
+    bool newestFirst_ = true;
 };
 
 } // namespace notebar

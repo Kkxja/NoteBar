@@ -84,6 +84,7 @@ class TestItemListModel : public QObject {
 
 private slots:
     void loadsPinnedFirstThenNewest();
+    void filtersAndSortsRows();
     void exposesRolesForTextUrlAndImage();
     void truncatesLongPreviewsOnCharacterBoundaries();
     void addNoteAppearsAfterRefresh();
@@ -118,6 +119,28 @@ void TestItemListModel::loadsPinnedFirstThenNewest() {
     QVERIFY(roleAt(env.model, 1, ItemListModel::IdRole).toLongLong() == fresh);
     QVERIFY(roleAt(env.model, 0, ItemListModel::PinnedRole).toBool());
     QVERIFY(!roleAt(env.model, 1, ItemListModel::PinnedRole).toBool());
+}
+
+void TestItemListModel::filtersAndSortsRows() {
+    Env env;
+    env.repository.add(textItem("older", 100));
+    ClipItem url = textItem("https://example.com", 200);
+    url.kind = ItemKind::Url;
+    env.repository.add(url);
+    env.repository.add(textItem("pinned", 300, true));
+
+    env.model.setKindFilter(QStringLiteral("url"));
+    QCOMPARE(env.model.rowCount(), 1);
+    QCOMPARE(previewAt(env.model, 0), QStringLiteral("https://example.com"));
+
+    env.model.setKindFilter(QStringLiteral("all"));
+    env.model.setPinnedOnly(true);
+    QCOMPARE(env.model.rowCount(), 1);
+    QCOMPARE(previewAt(env.model, 0), QStringLiteral("pinned"));
+
+    env.model.setPinnedOnly(false);
+    env.model.setNewestFirst(false);
+    QCOMPARE(previewAt(env.model, 0), QStringLiteral("older"));
 }
 
 void TestItemListModel::exposesRolesForTextUrlAndImage() {

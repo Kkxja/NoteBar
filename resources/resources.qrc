@@ -3,5 +3,7 @@
         <file alias="qml/main.qml">../qml/main.qml</file>
         <file alias="qml/components/ItemCard.qml">../qml/components/ItemCard.qml</file>
         <file alias="qml/components/ImageThumb.qml">../qml/components/ImageThumb.qml</file>
+        <file alias="qml/theme/qmldir">../qml/theme/qmldir</file>
+        <file alias="qml/theme/Theme.qml">../qml/theme/Theme.qml</file>
     </qresource>
 </RCC>
