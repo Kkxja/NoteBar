@@ -10,6 +10,7 @@ class TestCrypto : public QObject {
 private slots:
     void sha256KnownVectors();
     void hmacSha256Rfc4231Case2();
+    void pbkdf2HmacSha256Rfc6070Vector();
     void randomBytesHaveRequestedSizeAndDiffer();
     void constantTimeEqualComparesContent();
     void dpapiRoundTrip();
@@ -24,6 +25,12 @@ void TestCrypto::sha256KnownVectors() {
     QCOMPARE(QString::fromStdString(crypto::toHex(crypto::sha256(
                  "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))),
              QStringLiteral("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
+}
+
+void TestCrypto::pbkdf2HmacSha256Rfc6070Vector() {
+    const crypto::Bytes result = crypto::pbkdf2HmacSha256("password", {'s', 'a', 'l', 't'}, 1);
+    QCOMPARE(QString::fromStdString(crypto::toHex(result)),
+             QStringLiteral("120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"));
 }
 
 void TestCrypto::hmacSha256Rfc4231Case2() {

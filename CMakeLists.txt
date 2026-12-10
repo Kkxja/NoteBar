@@ -55,11 +55,13 @@ add_library(notebar_core STATIC
     src/app/AppPaths.cpp
     src/app/SingleInstance.cpp
     src/controllers/DockController.cpp
+    src/controllers/AuthController.cpp
     src/controllers/ItemListModel.cpp
     src/platform/win/ClipboardListener.cpp
     src/platform/win/DockGeometry.cpp
     src/platform/win/WindowStyle.cpp
     src/services/ClipboardService.cpp
+    src/services/AuthService.cpp
     src/services/ExpiryCollector.cpp
     src/services/ItemService.cpp
     src/services/TextItem.cpp
@@ -74,7 +76,7 @@ add_library(notebar_core STATIC
 target_include_directories(notebar_core PUBLIC src)
 target_link_libraries(notebar_core PUBLIC Qt6::Core Qt6::Gui sqlite3_amalgamation Threads::Threads)
 if(WIN32)
-    target_link_libraries(notebar_core PUBLIC crypt32 shell32)
+    target_link_libraries(notebar_core PUBLIC crypt32 shell32 bcrypt)
 endif()
 notebar_set_warnings(notebar_core)
 

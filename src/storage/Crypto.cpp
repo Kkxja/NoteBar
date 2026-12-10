@@ -1,6 +1,7 @@
 #include "storage/Crypto.h"
 
 #include <array>
+#include <limits>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <bcrypt.h>
 #include <wincrypt.h>
 #include <dpapi.h>
 #endif
@@ -147,6 +149,50 @@ Bytes hmacSha256(const Bytes& key, std::string_view message) {
     const Bytes innerHash = sha256Raw(inner.data(), inner.size());
     outer.insert(outer.end(), innerHash.begin(), innerHash.end());
     return sha256Raw(outer.data(), outer.size());
+}
+
+Bytes pbkdf2HmacSha256(std::string_view password, const Bytes& salt, std::uint32_t iterations) {
+    if (iterations == 0) {
+        throw std::invalid_argument("PBKDF2 iterations must be positive");
+    }
+#ifdef _WIN32
+    if (password.size() > std::numeric_limits<ULONG>::max() ||
+        salt.size() > std::numeric_limits<ULONG>::max()) {
+        throw std::invalid_argument("PBKDF2 input is too large");
+    }
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    NTSTATUS status = BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr,
+                                                   BCRYPT_ALG_HANDLE_HMAC_FLAG);
+    if (!BCRYPT_SUCCESS(status)) {
+        throw std::runtime_error("cannot open SHA-256 provider for PBKDF2");
+    }
+    Bytes derived(32);
+    status = BCryptDeriveKeyPBKDF2(
+        algorithm, reinterpret_cast<PUCHAR>(const_cast<char*>(password.data())),
+        static_cast<ULONG>(password.size()), const_cast<PUCHAR>(salt.data()),
+        static_cast<ULONG>(salt.size()), iterations, derived.data(),
+        static_cast<ULONG>(derived.size()), 0);
+    BCryptCloseAlgorithmProvider(algorithm, 0);
+    if (!BCRYPT_SUCCESS(status)) {
+        throw std::runtime_error("PBKDF2 key derivation failed");
+    }
+    return derived;
+#else
+    const Bytes key(password.begin(), password.end());
+    std::string firstBlock(salt.begin(), salt.end());
+    firstBlock.append("\0\0\0\1", 4);
+
+    Bytes u = hmacSha256(key, firstBlock);
+    Bytes result = u;
+    for (std::uint32_t iteration = 1; iteration < iterations; ++iteration) {
+        const std::string previous(u.begin(), u.end());
+        u = hmacSha256(key, previous);
+        for (std::size_t i = 0; i < result.size(); ++i) {
+            result[i] ^= u[i];
+        }
+    }
+    return result;
+#endif
 }
 
 std::string toHex(const Bytes& bytes) {

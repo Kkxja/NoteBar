@@ -50,6 +50,7 @@ public:
     IItemRepository(const IItemRepository&) = delete;
     IItemRepository& operator=(const IItemRepository&) = delete;
     virtual ~IItemRepository() = default;
+    virtual void setUserId(std::int64_t) {}
 
     // Зберігає запис (item.id ігнорується) і повертає новий id.
     // Кидає InvalidItemError, якщо запис некоректний.

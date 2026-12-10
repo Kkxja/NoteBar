@@ -77,6 +77,7 @@ public:
     Q_INVOKABLE void setFolderFilter(const QString& folder);
     Q_INVOKABLE void setFoldersOnly(bool enabled);
     Q_INVOKABLE void setFolder(qlonglong id, const QString& folder);
+    Q_INVOKABLE void switchProfile(qlonglong profileId);
 
     // Дії. Ідентифікують запис за id, а не за номером рядка: рядки зсуваються.
     Q_INVOKABLE void addNote(const QString& text, bool pinned = false);

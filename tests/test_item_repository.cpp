@@ -149,6 +149,7 @@ private slots:
     void hostileHashIsTreatedAsData();
     void searchesFullTextAndUpdatesIndex();
     void storesAndFiltersFolders();
+    void isolatesRecordsByUser();
 };
 
 void TestSqliteItemRepository::dataSurvivesReopeningTheFile() {
@@ -221,6 +222,25 @@ void TestSqliteItemRepository::storesAndFiltersFolders() {
     QCOMPARE(f.repository.list(query).size(), std::size_t{1});
     query.folder = "Other";
     QVERIFY(f.repository.list(query).empty());
+}
+
+void TestSqliteItemRepository::isolatesRecordsByUser() {
+    SqliteFixture f;
+    const auto defaultId = f.repository.add(contract::makeItem(ItemKind::Text, "private one", 1));
+    f.db.execute("insert into users(username, password_salt, password_hash, created_at) "
+                 "values ('Second', 'salt', 'hash', 1)");
+    const auto secondUserId = f.db.lastInsertRowId();
+
+    f.repository.setUserId(secondUserId);
+    QVERIFY(!f.repository.get(defaultId).has_value());
+    const auto secondId = f.repository.add(contract::makeItem(ItemKind::Text, "private two", 2));
+    QCOMPARE(f.repository.count(ItemFilter{}), std::size_t{1});
+    QVERIFY(!f.repository.findByHash("hash-private one").has_value());
+
+    f.repository.setUserId(1);
+    QCOMPARE(f.repository.count(ItemFilter{}), std::size_t{1});
+    QCOMPARE(f.repository.get(defaultId)->content, std::string("private one"));
+    QVERIFY(!f.repository.get(secondId).has_value());
 }
 
 int main(int argc, char** argv) {

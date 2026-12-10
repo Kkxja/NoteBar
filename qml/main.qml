@@ -36,6 +36,7 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
+            visible: auth.authenticated
 
             ToolBar {
                 Layout.fillWidth: true
@@ -65,6 +66,10 @@ ApplicationWindow {
                     ToolButton {
                         text: dock.locked ? qsTr("Відпустити") : qsTr("Утримувати")
                         onClicked: dock.locked = !dock.locked
+                    }
+                    ToolButton {
+                        text: qsTr("Профіль")
+                        onClicked: auth.logout()
                     }
                     ToolButton {
                         text: qsTr("Вийти")
@@ -247,6 +252,77 @@ ApplicationWindow {
                 onTriggered: toast.visible = false
             }
         }
+
+        Pane {
+            anchors.fill: parent
+            visible: !auth.authenticated
+            z: 20
+
+            contentItem: ColumnLayout {
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("NoteBar — профіль")
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                ComboBox {
+                    Layout.fillWidth: true
+                    model: auth.profiles
+                    textRole: "username"
+                    onActivated: usernameField.text = currentText
+                }
+                TextField {
+                    id: usernameField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Ім’я профілю")
+                    text: auth.initialPasswordSetupRequired ? "Default" : ""
+                    selectByMouse: true
+                }
+                TextField {
+                    id: passwordField
+                    Layout.fillWidth: true
+                    placeholderText: auth.initialPasswordSetupRequired
+                                     ? qsTr("Створіть пароль (не менше 8 символів)")
+                                     : qsTr("Пароль")
+                    echoMode: TextInput.Password
+                    selectByMouse: true
+                    onAccepted: {
+                        if (auth.initialPasswordSetupRequired)
+                            auth.setInitialPassword(usernameField.text, text)
+                        else
+                            auth.login(usernameField.text, text)
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    visible: auth.initialPasswordSetupRequired
+                    text: qsTr("Задати пароль і ввійти")
+                    highlighted: true
+                    onClicked: auth.setInitialPassword(usernameField.text, passwordField.text)
+                }
+                Button {
+                    Layout.fillWidth: true
+                    visible: !auth.initialPasswordSetupRequired
+                    text: qsTr("Увійти")
+                    highlighted: true
+                    onClicked: auth.login(usernameField.text, passwordField.text)
+                }
+                Button {
+                    Layout.fillWidth: true
+                    visible: !auth.initialPasswordSetupRequired
+                    text: qsTr("Створити профіль")
+                    onClicked: auth.createProfile(usernameField.text, passwordField.text)
+                }
+                Label {
+                    id: authErrorLabel
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: "#b3261e"
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+        }
     }
 
     // Тонка смужка, поки панель згорнута: щезає в міру висування.
@@ -280,6 +356,15 @@ ApplicationWindow {
 
         function onActionFailed(message) {
             toast.show(message)
+        }
+    }
+
+    Connections {
+        target: auth
+        function onLoginFailed(message) { authErrorLabel.text = message }
+        function onAuthenticatedChanged() {
+            authErrorLabel.text = ""
+            passwordField.clear()
         }
     }
 }

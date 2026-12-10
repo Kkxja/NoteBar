@@ -70,7 +70,22 @@ alter table items add column folder text not null default '';
 create index idx_items_folder_created on items (folder, created_at desc);
 )sql";
 
-constexpr std::array<Migration, 3> kMigrations{{{1, kMigration1}, {2, kMigration2}, {3, kMigration3}}};
+constexpr std::string_view kMigration4 = R"sql(
+create table users (
+    id integer primary key autoincrement,
+    username text not null unique collate nocase,
+    password_salt text not null,
+    password_hash text not null,
+    created_at integer not null
+);
+insert into users(id, username, password_salt, password_hash, created_at)
+    values (1, 'Default', '', '', unixepoch());
+alter table items add column user_id integer not null default 1 references users(id);
+create index idx_items_user_created on items (user_id, created_at desc, id desc);
+create index idx_items_user_hash on items (user_id, hash);
+)sql";
+
+constexpr std::array<Migration, 4> kMigrations{{{1, kMigration1}, {2, kMigration2}, {3, kMigration3}, {4, kMigration4}}};
 
 } // namespace
 

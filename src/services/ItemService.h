@@ -66,6 +66,7 @@ public:
     // продовжується, бо редагування є активністю.
     TextOutcome editText(std::int64_t id, const std::string& text);
     bool setFolder(std::int64_t id, const std::string& folder);
+    void setUserId(std::int64_t userId) { repository_.setUserId(userId); }
 
 private:
     std::optional<std::int64_t> expiryFor(std::int64_t now) const;

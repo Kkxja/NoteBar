@@ -13,6 +13,7 @@ using Bytes = std::vector<std::uint8_t>;
 Bytes randomBytes(std::size_t count);
 Bytes sha256(std::string_view data);
 Bytes hmacSha256(const Bytes& key, std::string_view message);
+Bytes pbkdf2HmacSha256(std::string_view password, const Bytes& salt, std::uint32_t iterations);
 
 std::string toHex(const Bytes& bytes);
 bool constantTimeEqual(const Bytes& a, const Bytes& b) noexcept;

@@ -14,10 +14,12 @@
 
 #include "app/AppPaths.h"
 #include "app/SingleInstance.h"
+#include "controllers/AuthController.h"
 #include "controllers/DockController.h"
 #include "controllers/ItemListModel.h"
 #include "platform/win/ClipboardListener.h"
 #include "services/ClipboardService.h"
+#include "services/AuthService.h"
 #include "services/ExpiryCollector.h"
 #include "services/ItemService.h"
 #include "services/WriterThread.h"
@@ -107,6 +109,7 @@ int main(int argc, char* argv[]) {
             // сервіси нижче використовуються лише із завдань WriterThread.
             Database writerDb(paths.databaseFile());
             SqliteItemRepository repository(writerDb);
+            AuthService authService(*opened.database);
             ImageStore images(paths.imagesDir());
 
             ClipboardPolicy clipboardPolicy;
@@ -126,7 +129,7 @@ int main(int argc, char* argv[]) {
             // Модель читає зі з'єднання головного потоку, а дії віддає в потік запису.
             SqliteItemRepository readRepository(*opened.database);
             ItemListModel model(readRepository, itemService, images, writer);
-            model.reload();
+            AuthController authController(authService);
 
             // Налаштування панелі поки типові (сторона, ширина, затримки).
             DockController dock;
@@ -141,10 +144,6 @@ int main(int argc, char* argv[]) {
             listener.setErrorHandler([](const std::string& message) {
                 qWarning() << "Clipboard error:" << QString::fromStdString(message);
             });
-            if (!listener.start()) {
-                qWarning() << "Clipboard capture is unavailable on this platform";
-            }
-
             // Прибирання прострочених записів і файлів без записів: при старті й за таймером.
             const auto scheduleCleanup = [&writer, &expiryCollector, &model] {
                 writer.post([&expiryCollector, &model] {
@@ -155,12 +154,25 @@ int main(int argc, char* argv[]) {
             QTimer cleanupTimer;
             cleanupTimer.setInterval(kExpiryIntervalMs);
             QObject::connect(&cleanupTimer, &QTimer::timeout, &app, scheduleCleanup);
-            cleanupTimer.start();
-            scheduleCleanup();
 
             QQmlApplicationEngine engine; // після моделі й панелі, тож знищується раніше за них
             engine.rootContext()->setContextProperty(QStringLiteral("itemModel"), &model);
             engine.rootContext()->setContextProperty(QStringLiteral("dock"), &dock);
+            engine.rootContext()->setContextProperty(QStringLiteral("auth"), &authController);
+            QObject::connect(&authController, &AuthController::sessionStarted, &app,
+                             [&model, &listener, &cleanupTimer, &scheduleCleanup](qlonglong id) {
+                                 model.switchProfile(id);
+                                 if (!listener.start()) {
+                                     qWarning() << "Clipboard capture is unavailable on this platform";
+                                 }
+                                 cleanupTimer.start();
+                                 scheduleCleanup();
+                             });
+            QObject::connect(&authController, &AuthController::sessionEnded, &app,
+                             [&listener, &cleanupTimer] {
+                                 listener.stop();
+                                 cleanupTimer.stop();
+                             });
             QObject::connect(
                 &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                 [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

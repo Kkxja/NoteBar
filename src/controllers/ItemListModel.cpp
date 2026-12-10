@@ -202,6 +202,20 @@ void ItemListModel::setFolder(qlonglong id, const QString& folder) {
     });
 }
 
+void ItemListModel::switchProfile(qlonglong profileId) {
+    if (profileId <= 0) {
+        return;
+    }
+    reader_.setUserId(profileId);
+    const bool accepted = writer_.post([this, profileId] {
+        service_.setUserId(profileId);
+        requestRefresh();
+    });
+    if (!accepted) {
+        emit actionFailed(tr("Не вдалося перемкнути профіль"));
+    }
+}
+
 void ItemListModel::removeItem(qlonglong id) {
     // Запису вже немає: бажаний стан досягнуто, повідомляти нема про що.
     runOnWriter([this, id] { service_.remove(id); });

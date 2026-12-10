@@ -18,9 +18,10 @@ struct WhereClause {
 };
 
 // Усі значення фільтра передаються параметрами, у текст запиту вони не потрапляють.
-WhereClause buildWhere(const ItemFilter& filter) {
+WhereClause buildWhere(const ItemFilter& filter, std::int64_t userId) {
     WhereClause clause;
-    std::vector<std::string> parts;
+    std::vector<std::string> parts{"user_id = ?"};
+    clause.params.push_back(userId);
     if (filter.kind.has_value()) {
         parts.emplace_back("kind = ?");
         clause.params.push_back(toInt(*filter.kind));
@@ -104,16 +105,18 @@ ClipItem readRow(const Statement& statement) {
 std::int64_t SqliteItemRepository::add(const ClipItem& item) {
     validateForStorage(item);
     Statement statement = db_.prepare(
-        "insert into items (kind, content, image_path, hash, created_at, pinned, expires_at, folder) "
-        "values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)");
+        "insert into items (kind, content, image_path, hash, created_at, pinned, expires_at, folder, user_id) "
+        "values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)");
     bindItemFields(statement, item);
+    statement.bindInt(9, userId_.load());
     statement.step();
     return db_.lastInsertRowId();
 }
 
 std::optional<ClipItem> SqliteItemRepository::get(std::int64_t id) const {
-    Statement statement = db_.prepare(std::string(kSelectItems) + " where id = ?1");
+    Statement statement = db_.prepare(std::string(kSelectItems) + " where id = ?1 and user_id = ?2");
     statement.bindInt(1, id);
+    statement.bindInt(2, userId_.load());
     if (!statement.step()) {
         return std::nullopt;
     }
@@ -121,7 +124,7 @@ std::optional<ClipItem> SqliteItemRepository::get(std::int64_t id) const {
 }
 
 std::vector<ClipItem> SqliteItemRepository::list(const ItemQuery& query) const {
-    const WhereClause where = buildWhere(query.filter);
+    const WhereClause where = buildWhere(query.filter, userId_.load());
 
     std::string sql = std::string(kSelectItems) + where.sql;
     bool hasPredicate = !where.sql.empty();
@@ -175,7 +178,7 @@ std::vector<ClipItem> SqliteItemRepository::list(const ItemQuery& query) const {
 }
 
 std::size_t SqliteItemRepository::count(const ItemFilter& filter) const {
-    const WhereClause where = buildWhere(filter);
+    const WhereClause where = buildWhere(filter, userId_.load());
     Statement statement = db_.prepare("select count(*) from items" + where.sql);
     bindParams(statement, where.params);
     statement.step();
@@ -186,41 +189,46 @@ bool SqliteItemRepository::update(const ClipItem& item) {
     validateForStorage(item);
     Statement statement = db_.prepare(
         "update items set kind = ?1, content = ?2, image_path = ?3, hash = ?4, "
-        "created_at = ?5, pinned = ?6, expires_at = ?7, folder = ?8 where id = ?9");
+        "created_at = ?5, pinned = ?6, expires_at = ?7, folder = ?8 where id = ?9 and user_id = ?10");
     bindItemFields(statement, item);
     statement.bindInt(9, item.id);
+    statement.bindInt(10, userId_.load());
     statement.step();
     return db_.changes() > 0;
 }
 
 bool SqliteItemRepository::pin(std::int64_t id) {
     Statement statement =
-        db_.prepare("update items set pinned = 1, expires_at = null where id = ?1");
+        db_.prepare("update items set pinned = 1, expires_at = null where id = ?1 and user_id = ?2");
     statement.bindInt(1, id);
+    statement.bindInt(2, userId_.load());
     statement.step();
     return db_.changes() > 0;
 }
 
 bool SqliteItemRepository::unpin(std::int64_t id, std::optional<std::int64_t> expiresAt) {
     Statement statement =
-        db_.prepare("update items set pinned = 0, expires_at = ?2 where id = ?1");
+        db_.prepare("update items set pinned = 0, expires_at = ?2 where id = ?1 and user_id = ?3");
     statement.bindInt(1, id);
     bindOptionalInt(statement, 2, expiresAt);
+    statement.bindInt(3, userId_.load());
     statement.step();
     return db_.changes() > 0;
 }
 
 bool SqliteItemRepository::remove(std::int64_t id) {
-    Statement statement = db_.prepare("delete from items where id = ?1");
+    Statement statement = db_.prepare("delete from items where id = ?1 and user_id = ?2");
     statement.bindInt(1, id);
+    statement.bindInt(2, userId_.load());
     statement.step();
     return db_.changes() > 0;
 }
 
 std::optional<ClipItem> SqliteItemRepository::findByHash(std::string_view hash) const {
     Statement statement = db_.prepare(std::string(kSelectItems) +
-                                      " where hash = ?1 order by created_at desc, id desc limit 1");
-    statement.bindText(1, hash);
+                                      " where user_id = ?1 and hash = ?2 order by created_at desc, id desc limit 1");
+    statement.bindInt(1, userId_.load());
+    statement.bindText(2, hash);
     if (!statement.step()) {
         return std::nullopt;
     }
@@ -228,6 +236,8 @@ std::optional<ClipItem> SqliteItemRepository::findByHash(std::string_view hash) 
 }
 
 std::size_t SqliteItemRepository::countByImagePath(std::string_view imagePath) const {
+    // ImageStore дедуплікує за хешем у спільному каталозі, тому файл не видаляємо,
+    // доки на нього посилається будь-який профіль.
     Statement statement = db_.prepare("select count(*) from items where image_path = ?1");
     statement.bindText(1, imagePath);
     statement.step();
@@ -237,16 +247,17 @@ std::size_t SqliteItemRepository::countByImagePath(std::string_view imagePath) c
 std::vector<ClipItem> SqliteItemRepository::listExpired(std::int64_t now,
                                                         std::size_t limit) const {
     std::string sql = std::string(kSelectItems) +
-                      " where pinned = 0 and expires_at is not null and expires_at <= ?1"
+                      " where user_id = ?1 and pinned = 0 and expires_at is not null and expires_at <= ?2"
                       " order by expires_at asc, id asc";
     if (limit != 0) {
-        sql += " limit ?2";
+        sql += " limit ?3";
     }
 
     Statement statement = db_.prepare(sql);
-    statement.bindInt(1, now);
+    statement.bindInt(1, userId_.load());
+    statement.bindInt(2, now);
     if (limit != 0) {
-        statement.bindInt(2, static_cast<std::int64_t>(limit));
+        statement.bindInt(3, static_cast<std::int64_t>(limit));
     }
 
     std::vector<ClipItem> items;
