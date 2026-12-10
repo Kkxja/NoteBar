@@ -201,3 +201,10 @@ Q_INVOKABLE: addNote, removeItem,       ◄──  кнопки карток, п
 8. Завантаження QML із `itemModel` і `dock` як контекстними властивостями, потім
    `DockController::attachWindow`: стиль, геометрія, `show()`. При виході: зупинка слухача й
    потоку запису, `markCleanShutdown()`.
+
+## Final window behavior
+
+`DockGeometry` clamps the panel height to 25–75% of the screen work area and places it according
+to a normalized position ratio. `DockController` updates those values during title-bar dragging
+and bottom-edge resizing; QSettings stores them in the user's `settings.ini`. The collapsed edge
+strip is 10 px. Locking the panel disables title-bar movement while keeping resize available.

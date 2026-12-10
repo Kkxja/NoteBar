@@ -56,9 +56,18 @@ std::optional<DockLayout> DockGeometry::compute(const DockInput& input) {
     DockLayout layout;
     layout.edge = input.edge;
     layout.stripWidth = std::clamp(input.stripWidth, 1, width);
+    layout.workArea = area;
+    const double heightRatio = std::clamp(input.panelHeightRatio, 0.25, 0.75);
+    const int minHeight = std::max(1, (area.height() + 3) / 4);
+    const int maxHeight = std::max(minHeight, area.height() * 3 / 4);
+    const int height = std::clamp(static_cast<int>(std::lround(area.height() * heightRatio)),
+                                  minHeight, maxHeight);
+    const int freeHeight = area.height() - height;
+    const double positionRatio = std::clamp(input.positionRatio, 0.0, 1.0);
+    const int top = area.top() + static_cast<int>(std::lround(freeHeight * positionRatio));
     layout.expanded = (input.edge == DockEdge::Right)
-                          ? QRect(area.right() + 1 - width, area.top(), width, area.height())
-                          : QRect(area.left(), area.top(), width, area.height());
+                          ? QRect(area.right() + 1 - width, top, width, height)
+                          : QRect(area.left(), top, width, height);
     return layout;
 }
 

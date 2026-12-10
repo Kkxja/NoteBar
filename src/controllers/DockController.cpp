@@ -48,6 +48,8 @@ std::optional<DockLayout> systemLayout(const DockSettings& settings) {
                      : settings.edge;
     input.panelWidth = settings.panelWidth;
     input.stripWidth = settings.stripWidth;
+    input.panelHeightRatio = settings.panelHeightRatio;
+    input.positionRatio = settings.positionRatio;
     input.autoHide = queryAutoHideEdges(input.screen.topLeft());
     return DockGeometry::compute(input);
 }
@@ -56,6 +58,9 @@ std::optional<DockLayout> systemLayout(const DockSettings& settings) {
 
 DockController::DockController(DockSettings settings, QObject* parent)
     : QObject(parent), settings_(std::move(settings)), layoutSource_(&systemLayout) {
+    settings_.panelWidth = std::clamp(settings_.panelWidth, 1, 2000);
+    settings_.panelHeightRatio = std::clamp(settings_.panelHeightRatio, 0.25, 0.75);
+    settings_.positionRatio = std::clamp(settings_.positionRatio, 0.0, 1.0);
     expandTimer_.setSingleShot(true);
     expandTimer_.setInterval(settings_.hoverDelayMs);
     collapseTimer_.setSingleShot(true);
@@ -76,6 +81,10 @@ DockController::DockController(DockSettings settings, QObject* parent)
 
 int DockController::panelWidth() const {
     return layout_.has_value() ? layout_->expanded.width() : settings_.panelWidth;
+}
+
+int DockController::panelHeight() const {
+    return layout_.has_value() ? layout_->expanded.height() : 0;
 }
 
 bool DockController::edgeIsRight() const {
@@ -113,6 +122,35 @@ void DockController::refreshLayout() {
     lastRect_ = QRect();
     applyGeometry();
     emit layoutChanged();
+}
+
+void DockController::moveBy(int deltaY) {
+    if (!layout_ || deltaY == 0) return;
+    const QRect area = layout_->workArea;
+    const int freeHeight = std::max(0, area.height() - layout_->expanded.height());
+    const int top = std::clamp(layout_->expanded.top() + deltaY, area.top(), area.top() + freeHeight);
+    const double ratio = freeHeight == 0 ? 0.0 : static_cast<double>(top - area.top()) / freeHeight;
+    if (std::abs(settings_.positionRatio - ratio) < 1e-9) return;
+    settings_.positionRatio = ratio;
+    refreshLayout();
+    emit positionChanged();
+}
+
+void DockController::resizeBy(int deltaY) {
+    if (!layout_ || deltaY == 0) return;
+    const QRect area = layout_->workArea;
+    const int minHeight = std::max(1, (area.height() + 3) / 4);
+    const int maxHeight = std::max(minHeight, area.height() * 3 / 4);
+    const auto requested = static_cast<long long>(layout_->expanded.height()) + deltaY;
+    const int height = static_cast<int>(std::clamp<long long>(requested, minHeight, maxHeight));
+    if (height == layout_->expanded.height()) return;
+    const int freeHeight = std::max(0, area.height() - height);
+    const int top = std::clamp(layout_->expanded.top(), area.top(), area.top() + freeHeight);
+    settings_.panelHeightRatio = static_cast<double>(height) / area.height();
+    settings_.positionRatio = freeHeight == 0 ? 0.0 : static_cast<double>(top - area.top()) / freeHeight;
+    refreshLayout();
+    emit panelHeightChanged();
+    emit positionChanged();
 }
 
 void DockController::setHovered(bool hovered) {

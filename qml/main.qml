@@ -29,7 +29,7 @@ ApplicationWindow {
         id: panel
 
         width: dock.panelWidth
-        height: parent.height
+        height: dock.panelHeight
         visible: dock.progress > 0
         anchors.right: dock.edgeIsRight ? parent.right : undefined
         anchors.left: dock.edgeIsRight ? undefined : parent.left
@@ -53,6 +53,16 @@ ApplicationWindow {
                         font.bold: true
                         elide: Text.ElideRight
                         Layout.fillWidth: true
+                        property real lastDragY: 0
+                        DragHandler {
+                            target: null
+                            enabled: dock.expanded && !dock.locked
+                            onActiveChanged: parent.lastDragY = 0
+                            onTranslationChanged: {
+                                dock.moveBy(Math.round(translation.y - parent.lastDragY))
+                                parent.lastDragY = translation.y
+                            }
+                        }
                     }
                     ToolButton {
                         text: addPanel.visible ? qsTr("Закрити") : qsTr("Нова")
@@ -256,6 +266,26 @@ ApplicationWindow {
         }
 
         // Коротке повідомлення про помилку дії.
+        Rectangle {
+            property real lastDragY: 0
+            visible: dock.expanded
+            z: 15
+            width: parent.width
+            height: 10
+            anchors.bottom: parent.bottom
+            color: root.palette.mid
+            opacity: 0.75
+            DragHandler {
+                target: null
+                enabled: dock.expanded
+                onActiveChanged: parent.lastDragY = 0
+                onTranslationChanged: {
+                    dock.resizeBy(Math.round(translation.y - parent.lastDragY))
+                    parent.lastDragY = translation.y
+                }
+            }
+        }
+
         Rectangle {
             id: toast
 

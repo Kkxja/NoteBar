@@ -47,3 +47,13 @@ NoteBar живе тонкою смужкою біля правого краю е
 ## Документація
 
 `docs/architecture.md`, `docs/data_format.md`, `docs/decisions.md`
+
+## Window controls
+
+The panel opens from a 10 px edge strip. Click **Hold** to keep it open; click **Release** to
+resume auto-hide. Drag the title area to move the unpinned panel along the screen edge. Drag the
+bottom grip to resize its height from one quarter to three quarters of the available screen area.
+The panel's height and edge position are saved in `settings.ini`.
+
+Use **Backup** after signing in to export or merge-import the active profile through a password-
+protected `.nbex` file. The format and size limits are described in `docs/backup_format.md`.

@@ -15,6 +15,7 @@ DockInput makeInput(const QRect& screen, const QRect& workArea, DockEdge edge = 
     input.edge = edge;
     input.panelWidth = 380;
     input.stripWidth = 4;
+    input.panelHeightRatio = 0.75;
     return input;
 }
 
@@ -31,6 +32,7 @@ private slots:
     void autoHideTaskbarOnTopAndBottomShortensThePanel();
     void autoHideOnTheOppositeSideIsIgnored();
     void clampsPanelAndStripWidth();
+    void clampsPanelHeightAndPosition();
     void worksOnSecondaryAndNegativeMonitors();
     void emptyWorkAreaFallsBackToTheScreen();
     void rejectsEmptyScreen();
@@ -44,7 +46,7 @@ void TestDockGeometry::rightEdgeOnFullScreen() {
     const std::optional<DockLayout> layout = DockGeometry::compute(makeInput(kFull, kFull));
 
     QVERIFY(layout.has_value());
-    QCOMPARE(layout->expanded, QRect(1540, 0, 380, 1080));
+    QCOMPARE(layout->expanded, QRect(1540, 135, 380, 810));
     QCOMPARE(layout->stripWidth, 4);
     QVERIFY(layout->edge == DockEdge::Right);
 }
@@ -54,7 +56,7 @@ void TestDockGeometry::leftEdgeOnFullScreen() {
         DockGeometry::compute(makeInput(kFull, kFull, DockEdge::Left));
 
     QVERIFY(layout.has_value());
-    QCOMPARE(layout->expanded, QRect(0, 0, 380, 1080));
+    QCOMPARE(layout->expanded, QRect(0, 135, 380, 810));
     QVERIFY(layout->edge == DockEdge::Left);
 }
 
@@ -62,17 +64,17 @@ void TestDockGeometry::visibleTaskbarShrinksTheWorkArea() {
     // Панель завдань унизу: панель нижче неї не заходить.
     auto bottom = DockGeometry::compute(makeInput(kFull, QRect(0, 0, 1920, 1040)));
     QVERIFY(bottom.has_value());
-    QCOMPARE(bottom->expanded, QRect(1540, 0, 380, 1040));
+    QCOMPARE(bottom->expanded, QRect(1540, 130, 380, 780));
 
     // Панель завдань справа: смужка стає поруч із нею.
     auto right = DockGeometry::compute(makeInput(kFull, QRect(0, 0, 1880, 1080)));
     QVERIFY(right.has_value());
-    QCOMPARE(right->expanded, QRect(1500, 0, 380, 1080));
+    QCOMPARE(right->expanded, QRect(1500, 135, 380, 810));
 
     // Панель завдань зліва, панель теж зліва.
     auto left = DockGeometry::compute(makeInput(kFull, QRect(40, 0, 1880, 1080), DockEdge::Left));
     QVERIFY(left.has_value());
-    QCOMPARE(left->expanded, QRect(40, 0, 380, 1080));
+    QCOMPARE(left->expanded, QRect(40, 135, 380, 810));
 }
 
 void TestDockGeometry::autoHideTaskbarOnTheDockEdgeLeavesAGap() {
@@ -80,28 +82,28 @@ void TestDockGeometry::autoHideTaskbarOnTheDockEdgeLeavesAGap() {
     right.autoHide.right = true;
     const auto rightLayout = DockGeometry::compute(right);
     QVERIFY(rightLayout.has_value());
-    QCOMPARE(rightLayout->expanded, QRect(1538, 0, 380, 1080)); // 2 px до краю екрана
+    QCOMPARE(rightLayout->expanded, QRect(1538, 135, 380, 810)); // 2 px до краю екрана
 
     DockInput left = makeInput(kFull, kFull, DockEdge::Left);
     left.autoHide.left = true;
     const auto leftLayout = DockGeometry::compute(left);
     QVERIFY(leftLayout.has_value());
-    QCOMPARE(leftLayout->expanded, QRect(2, 0, 380, 1080));
+    QCOMPARE(leftLayout->expanded, QRect(2, 135, 380, 810));
 }
 
 void TestDockGeometry::autoHideTaskbarOnTopAndBottomShortensThePanel() {
     DockInput top = makeInput(kFull, kFull);
     top.autoHide.top = true;
-    QCOMPARE(DockGeometry::compute(top)->expanded, QRect(1540, 2, 380, 1078));
+    QCOMPARE(DockGeometry::compute(top)->expanded, QRect(1540, 137, 380, 808));
 
     DockInput bottom = makeInput(kFull, kFull);
     bottom.autoHide.bottom = true;
-    QCOMPARE(DockGeometry::compute(bottom)->expanded, QRect(1540, 0, 380, 1078));
+    QCOMPARE(DockGeometry::compute(bottom)->expanded, QRect(1540, 135, 380, 808));
 
     DockInput both = makeInput(kFull, kFull);
     both.autoHide.top = true;
     both.autoHide.bottom = true;
-    QCOMPARE(DockGeometry::compute(both)->expanded, QRect(1540, 2, 380, 1076));
+    QCOMPARE(DockGeometry::compute(both)->expanded, QRect(1540, 137, 380, 807));
 }
 
 void TestDockGeometry::autoHideOnTheOppositeSideIsIgnored() {
@@ -110,7 +112,7 @@ void TestDockGeometry::autoHideOnTheOppositeSideIsIgnored() {
     const auto layout = DockGeometry::compute(input);
 
     QVERIFY(layout.has_value());
-    QCOMPARE(layout->expanded, QRect(1540, 0, 380, 1080));
+    QCOMPARE(layout->expanded, QRect(1540, 135, 380, 810));
 }
 
 void TestDockGeometry::clampsPanelAndStripWidth() {
@@ -118,7 +120,7 @@ void TestDockGeometry::clampsPanelAndStripWidth() {
     const QRect small(0, 0, 500, 400);
     const auto narrow = DockGeometry::compute(makeInput(small, small));
     QVERIFY(narrow.has_value());
-    QCOMPARE(narrow->expanded, QRect(250, 0, 250, 400));
+    QCOMPARE(narrow->expanded, QRect(250, 50, 250, 300));
 
     DockInput wide = makeInput(kFull, kFull);
     wide.stripWidth = 1000; // смужка не ширша за панель
@@ -129,24 +131,39 @@ void TestDockGeometry::clampsPanelAndStripWidth() {
     QCOMPARE(DockGeometry::compute(thin)->stripWidth, 1);
 }
 
+void TestDockGeometry::clampsPanelHeightAndPosition() {
+    DockInput input = makeInput(kFull, kFull);
+    input.panelHeightRatio = 0.01;
+    input.positionRatio = -5.0;
+    auto layout = DockGeometry::compute(input);
+    QVERIFY(layout.has_value());
+    QCOMPARE(layout->expanded, QRect(1540, 0, 380, 270));
+
+    input.panelHeightRatio = 0.99;
+    input.positionRatio = 5.0;
+    layout = DockGeometry::compute(input);
+    QVERIFY(layout.has_value());
+    QCOMPARE(layout->expanded, QRect(1540, 270, 380, 810));
+}
+
 void TestDockGeometry::worksOnSecondaryAndNegativeMonitors() {
     const QRect secondary(1920, 0, 1920, 1080);
     const auto onSecondary = DockGeometry::compute(makeInput(secondary, secondary));
     QVERIFY(onSecondary.has_value());
-    QCOMPARE(onSecondary->expanded, QRect(3460, 0, 380, 1080));
+    QCOMPARE(onSecondary->expanded, QRect(3460, 135, 380, 810));
 
     // Монітор ліворуч від основного має від'ємні координати.
     const QRect leftMonitor(-1920, 0, 1920, 1080);
     const auto onLeft = DockGeometry::compute(makeInput(leftMonitor, leftMonitor));
     QVERIFY(onLeft.has_value());
-    QCOMPARE(onLeft->expanded, QRect(-380, 0, 380, 1080));
+    QCOMPARE(onLeft->expanded, QRect(-380, 135, 380, 810));
 }
 
 void TestDockGeometry::emptyWorkAreaFallsBackToTheScreen() {
     const auto layout = DockGeometry::compute(makeInput(kFull, QRect()));
 
     QVERIFY(layout.has_value());
-    QCOMPARE(layout->expanded, QRect(1540, 0, 380, 1080));
+    QCOMPARE(layout->expanded, QRect(1540, 135, 380, 810));
 }
 
 void TestDockGeometry::rejectsEmptyScreen() {
@@ -155,9 +172,9 @@ void TestDockGeometry::rejectsEmptyScreen() {
 
 void TestDockGeometry::rectAtInterpolatesWidthAndKeepsTheEdge() {
     const DockLayout right = *DockGeometry::compute(makeInput(kFull, kFull, DockEdge::Right));
-    QCOMPARE(DockGeometry::rectAt(right, 0.0), QRect(1916, 0, 4, 1080));
-    QCOMPARE(DockGeometry::rectAt(right, 0.5), QRect(1728, 0, 192, 1080));
-    QCOMPARE(DockGeometry::rectAt(right, 1.0), QRect(1540, 0, 380, 1080));
+    QCOMPARE(DockGeometry::rectAt(right, 0.0), QRect(1916, 135, 4, 810));
+    QCOMPARE(DockGeometry::rectAt(right, 0.5), QRect(1728, 135, 192, 810));
+    QCOMPARE(DockGeometry::rectAt(right, 1.0), QRect(1540, 135, 380, 810));
 
     // Правий край нерухомий на всіх кроках.
     for (double progress = 0.0; progress <= 1.0; progress += 0.1) {
@@ -165,9 +182,9 @@ void TestDockGeometry::rectAtInterpolatesWidthAndKeepsTheEdge() {
     }
 
     const DockLayout left = *DockGeometry::compute(makeInput(kFull, kFull, DockEdge::Left));
-    QCOMPARE(DockGeometry::rectAt(left, 0.0), QRect(0, 0, 4, 1080));
-    QCOMPARE(DockGeometry::rectAt(left, 0.5), QRect(0, 0, 192, 1080));
-    QCOMPARE(DockGeometry::rectAt(left, 1.0), QRect(0, 0, 380, 1080));
+    QCOMPARE(DockGeometry::rectAt(left, 0.0), QRect(0, 135, 4, 810));
+    QCOMPARE(DockGeometry::rectAt(left, 0.5), QRect(0, 135, 192, 810));
+    QCOMPARE(DockGeometry::rectAt(left, 1.0), QRect(0, 135, 380, 810));
 }
 
 void TestDockGeometry::rectAtClampsProgress() {

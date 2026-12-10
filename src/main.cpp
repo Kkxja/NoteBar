@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QTimer>
+#include <QSettings>
 #include <QUrl>
 #include <QWindow>
 
@@ -137,7 +138,30 @@ int main(int argc, char* argv[]) {
             ExportController exportController(readerExport, writerExport, writer, model);
 
             // Налаштування панелі поки типові (сторона, ширина, затримки).
-            DockController dock;
+            QSettings dockPreferences(QString::fromStdWString(paths.settingsFile().wstring()),
+                                      QSettings::IniFormat);
+            DockSettings dockSettings;
+            dockSettings.panelWidth = dockPreferences.value(QStringLiteral("dock/panelWidth"),
+                                                             dockSettings.panelWidth).toInt();
+            dockSettings.panelHeightRatio = dockPreferences.value(QStringLiteral("dock/heightRatio"),
+                                                                   dockSettings.panelHeightRatio).toDouble();
+            dockSettings.positionRatio = dockPreferences.value(QStringLiteral("dock/positionRatio"),
+                                                                dockSettings.positionRatio).toDouble();
+            DockController dock(dockSettings);
+            QObject::connect(&dock, &DockController::panelHeightChanged, &app,
+                             [&dock, &dockPreferences] {
+                                 dockPreferences.setValue(QStringLiteral("dock/heightRatio"),
+                                                          dock.panelHeightRatio());
+                                 dockPreferences.setValue(QStringLiteral("dock/positionRatio"),
+                                                          dock.positionRatio());
+                                 dockPreferences.sync();
+                             });
+            QObject::connect(&dock, &DockController::positionChanged, &app,
+                             [&dock, &dockPreferences] {
+                                 dockPreferences.setValue(QStringLiteral("dock/positionRatio"),
+                                                          dock.positionRatio());
+                                 dockPreferences.sync();
+                             });
 
             ClipboardListener listener;
             listener.setHandler([&writer, &clipboardService, &model](const ClipboardContent& content) {

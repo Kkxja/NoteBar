@@ -19,7 +19,9 @@ struct DockSettings {
     DockEdge edge = DockEdge::Right;  // бажана сторона
     bool avoidSharedEdge = true;      // не обирати край, що межує з іншим монітором
     int panelWidth = 380;
-    int stripWidth = 4;
+    int stripWidth = 10;
+    double panelHeightRatio = 0.5;
+    double positionRatio = 0.5;
     int hoverDelayMs = 150;           // скільки курсор має бути на смужці, щоб панель відкрилась
     int hideDelayMs = 450;            // скільки панель чекає після відходу курсора
     int slideDurationMs = 180;        // повне висування від смужки до панелі
@@ -40,6 +42,7 @@ class DockController : public QObject {
     Q_PROPERTY(bool expanded READ isExpanded NOTIFY stateChanged)
     Q_PROPERTY(qreal progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(int panelWidth READ panelWidth NOTIFY layoutChanged)
+    Q_PROPERTY(int panelHeight READ panelHeight NOTIFY layoutChanged)
     Q_PROPERTY(bool edgeIsRight READ edgeIsRight NOTIFY layoutChanged)
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
 
@@ -62,6 +65,9 @@ public:
     bool isExpanded() const noexcept { return state_ == State::Expanded; }
     qreal progress() const noexcept { return progress_; }
     int panelWidth() const;
+    int panelHeight() const;
+    double panelHeightRatio() const noexcept { return settings_.panelHeightRatio; }
+    double positionRatio() const noexcept { return settings_.positionRatio; }
     bool edgeIsRight() const;
     bool locked() const noexcept { return locked_; }
 
@@ -74,6 +80,8 @@ public:
 
     // Перераховує розкладку й одразу застосовує її. Без розкладки нічого не змінює.
     void refreshLayout();
+    Q_INVOKABLE void moveBy(int deltaY);
+    Q_INVOKABLE void resizeBy(int deltaY);
 
 public slots:
     void setHovered(bool hovered);
@@ -89,6 +97,8 @@ signals:
     void progressChanged();
     void layoutChanged();
     void lockedChanged();
+    void panelHeightChanged();
+    void positionChanged();
 
 private:
     void onExpandTimer();

@@ -27,6 +27,8 @@ struct AutoHideEdges {
 };
 
 struct DockInput {
+    double panelHeightRatio = 1.0;
+    double positionRatio = 0.5;
     QRect screen;   // повна геометрія монітора
     QRect workArea; // робоча область (без панелі завдань); порожня означає весь монітор
     DockEdge edge = DockEdge::Right;
@@ -36,6 +38,7 @@ struct DockInput {
 };
 
 struct DockLayout {
+    QRect workArea;
     QRect expanded;        // розгорнута панель, притиснута до краю
     int stripWidth = 4;    // ширина смужки, до якої панель згортається
     DockEdge edge = DockEdge::Right;
