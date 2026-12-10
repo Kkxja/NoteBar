@@ -1,0 +1,48 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.12.1"
+          arch: "win64_msvc2022_64"
+          modules: "qtdeclarative"
+
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DNOTEBAR_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+
+      - name: Build and test
+        run: |
+          cmake --build build --config Release
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Deploy Qt runtime
+        run: windeployqt --release --qmldir qml build/Release/NoteBar.exe
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Prepare installer output
+        run: New-Item -ItemType Directory -Force dist | Out-Null
+
+      - name: Build installer
+        run: iscc /DAppVersion=${{ github.ref_name }} /DSourceDir="${{ github.workspace }}\build\Release" installer/NoteBar.iss
+
+      - name: Publish release asset
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/NoteBar-Setup-*.exe
