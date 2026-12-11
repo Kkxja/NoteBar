@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
+import "../theme" as Theme
 
 // Картка одного запису. Ролі моделі приходять як required-властивості.
 Frame {
@@ -20,9 +22,7 @@ Frame {
     readonly property string shownContent: content.length > maxExpandedChars
                                            ? content.substring(0, maxExpandedChars) + "\u2026"
                                            : content
-    readonly property string kindLabel: kind === "image" ? qsTr("ЗОБРАЖЕННЯ")
-                                        : kind === "url" ? qsTr("ПОСИЛАННЯ")
-                                        : qsTr("ТЕКСТ")
+    readonly property string kindLabel: kind === "image" ? qsTr("MEDIA") : kind === "url" ? qsTr("URL") : qsTr("NOTE")
 
     property bool expanded: false
     property bool editing: false
@@ -39,10 +39,34 @@ Frame {
     width: ListView.view ? ListView.view.width - 28 : 300
     padding: 10
 
-    background: Rectangle {
-        radius: 6
-        color: card.pinned ? Qt.alpha(card.palette.highlight, 0.10) : card.palette.base
-        border.color: card.palette.mid
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            radius: 10
+            color: card.pinned ? Theme.Theme.accentLight : Theme.Theme.card
+        }
+        Shape {
+            id: cardOutline
+            anchors.fill: parent
+            antialiasing: true
+            ShapePath {
+                strokeColor: Theme.Theme.border
+                strokeWidth: 1
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [2, 2]
+                fillColor: "transparent"
+                startX: 10
+                startY: 1
+                PathLine { x: cardOutline.width - 10; y: 1 }
+                PathQuad { x: cardOutline.width - 1; y: 10; controlX: cardOutline.width - 1; controlY: 1 }
+                PathLine { x: cardOutline.width - 1; y: cardOutline.height - 10 }
+                PathQuad { x: cardOutline.width - 10; y: cardOutline.height - 1; controlX: cardOutline.width - 1; controlY: cardOutline.height - 1 }
+                PathLine { x: 10; y: cardOutline.height - 1 }
+                PathQuad { x: 1; y: cardOutline.height - 10; controlX: 1; controlY: cardOutline.height - 1 }
+                PathLine { x: 1; y: 10 }
+                PathQuad { x: 10; y: 1; controlX: 1; controlY: 1 }
+            }
+        }
     }
 
     Timer {
@@ -137,24 +161,25 @@ Frame {
                 Layout.fillWidth: true
 
                 Label {
-                    text: card.kindLabel
+                    text: card.kind === "text" ? qsTr("Title") : card.kindLabel
                     font.pixelSize: 11
                     font.bold: true
-                    opacity: 0.7
+                    color: Theme.Theme.text
                 }
                 Label {
                     visible: card.pinned
-                    text: qsTr("· закріплено")
+                    text: qsTr("PINNED")
                     font.pixelSize: 11
-                    color: card.palette.highlight
+                    color: Theme.Theme.accent
                 }
                 Item {
                     Layout.fillWidth: true
                 }
                 Label {
                     text: Qt.formatDateTime(card.createdAt, "dd.MM.yyyy HH:mm")
-                    font.pixelSize: 11
-                    opacity: 0.6
+                    opacity: 1
+                    color: Theme.Theme.muted
+                    font.pixelSize: 10
                 }
             }
 
@@ -164,10 +189,10 @@ Frame {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                maximumLineCount: card.expanded ? 100000 : 3
+                maximumLineCount: card.expanded ? 100000 : 4
                 elide: Text.ElideRight
                 text: card.expanded ? card.shownContent : card.preview
-                color: card.kind === "url" ? card.palette.link : card.palette.text
+                color: card.kind === "url" ? Theme.Theme.accent : Theme.Theme.text
             }
 
             ImageThumb {
@@ -221,38 +246,44 @@ Frame {
         RowLayout {
             Layout.fillWidth: true
             spacing: 4
-
-            Button {
-                text: qsTr("Копіювати")
-                flat: true
+            Item { Layout.fillWidth: true }
+            ToolButton {
+                text: qsTr("Copy")
+                font.pixelSize: 11
+                padding: 3
+                palette.buttonText: Theme.Theme.muted
                 onClicked: itemModel.copyToClipboard(card.itemId)
             }
-            Button {
-                text: card.pinned ? qsTr("Відкріпити") : qsTr("Закріпити")
-                flat: true
+            ToolButton {
+                text: card.pinned ? qsTr("Unpin") : qsTr("Pin")
+                font.pixelSize: 11
+                padding: 3
+                palette.buttonText: Theme.Theme.muted
                 onClicked: itemModel.setPinned(card.itemId, !card.pinned)
             }
-            Button {
+            ToolButton {
                 visible: !card.isImage
                 enabled: !card.editing
-                text: qsTr("Редагувати")
-                flat: true
+                text: qsTr("Edit")
+                font.pixelSize: 11
+                padding: 3
+                palette.buttonText: Theme.Theme.muted
                 onClicked: card.startEditing()
             }
             ToolButton {
                 id: folderButton
                 text: "\uD83D\uDCC1"
-                Accessible.name: card.folderName.length ? qsTr("\u041f\u0430\u043f\u043a\u0430\u003a\u0020\u0025\u0031").arg(card.folderName) : qsTr("\u041f\u0435\u0440\u0435\u043c\u0456\u0441\u0442\u0438\u0442\u0438\u0020\u0434\u043e\u0020\u043f\u0430\u043f\u043a\u0438")
-                flat: true
+                Accessible.name: card.folderName.length ? qsTr("Group: %1").arg(card.folderName) : qsTr("Move to group")
+                font.pixelSize: 15
+                padding: 3
+                palette.buttonText: Theme.Theme.accent
                 onClicked: folderPopup.open()
             }
-            Item {
-                Layout.fillWidth: true
-            }
-            Button {
-                text: card.confirmingDelete ? qsTr("Підтвердити?") : qsTr("Видалити")
-                flat: true
-                highlighted: card.confirmingDelete
+            ToolButton {
+                text: card.confirmingDelete ? qsTr("Confirm?") : qsTr("Delete")
+                font.pixelSize: 11
+                padding: 3
+                palette.buttonText: Theme.Theme.muted
                 onClicked: {
                     if (card.confirmingDelete) {
                         itemModel.removeItem(card.itemId)

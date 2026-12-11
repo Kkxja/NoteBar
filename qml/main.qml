@@ -31,22 +31,43 @@ ApplicationWindow {
         anchors.fill: parent
         visible: dock.progress > 0
 
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.Theme.window
+            radius: 13
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 8
+            color: Theme.Theme.surface
+            radius: 10
+        }
+
         ColumnLayout {
             anchors.fill: parent
+            anchors.margins: 8
             spacing: 0
             visible: auth.authenticated
 
             ToolBar {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 46
+                padding: 4
+                background: Rectangle {
+                    color: Theme.Theme.window
+                    radius: 9
+                }
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 4
-                    spacing: 0
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 8
+                    spacing: 6
 
                     Label {
-                        text: qsTr("NoteBar · %1").arg(itemModel.count)
+                        text: qsTr("NoteBar")
+                        font.pixelSize: 20
+                        color: Theme.Theme.surface
                         font.bold: true
                         elide: Text.ElideRight
                         Layout.fillWidth: true
@@ -66,7 +87,12 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
-                        text: addPanel.visible ? qsTr("Закрити") : qsTr("Нова")
+                        text: addPanel.visible ? "\u00d7" : "+"
+                        Accessible.name: addPanel.visible ? qsTr("Close") : qsTr("New note")
+                        font.pixelSize: 24
+                        font.bold: true
+                        palette.buttonText: Theme.Theme.accent
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
                         onClicked: {
                             addPanel.visible = !addPanel.visible
                             if (addPanel.visible) {
@@ -76,97 +102,196 @@ ApplicationWindow {
                     }
                     // Поки панель утримується, вона не ховається сама (лише по Esc).
                     ToolButton {
-                        text: dock.locked ? qsTr("Відпустити") : qsTr("Утримувати")
+                        text: "\u25c6"
+                        Accessible.name: dock.locked ? qsTr("Unpin panel") : qsTr("Pin panel")
+                        font.pixelSize: 19
+                        palette.buttonText: Theme.Theme.accent
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
                         onClicked: dock.locked = !dock.locked
                     }
                     ComboBox {
-                        model: [qsTr("Left"), qsTr("Right"), qsTr("Top"), qsTr("Bottom")]
+                        model: ["\u2190", "\u2192", "\u2191", "\u2193"]
                         currentIndex: ["left", "right", "top", "bottom"].indexOf(dock.dockEdge)
                         onActivated: function(index) { dock.setDockEdge(["left", "right", "top", "bottom"][index]) }
+                        implicitWidth: 42
+                        implicitHeight: 34
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
                     }
                     ToolButton {
-                        text: qsTr("Profile")
+                        text: "\u25cf"
+                        Accessible.name: qsTr("Profile")
+                        font.pixelSize: 18
+                        palette.buttonText: Theme.Theme.accent
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
                         onClicked: auth.logout()
                     }
                     ToolButton {
-                        text: qsTr("Backup")
+                        text: "\u21e7"
+                        Accessible.name: qsTr("Backup")
+                        font.pixelSize: 20
+                        palette.buttonText: Theme.Theme.accent
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
                         onClicked: backupPanel.visible = !backupPanel.visible
                     }
                     ToolButton {
-                        text: qsTr("Вийти")
+                        text: "\u00d7"
+                        Accessible.name: qsTr("Exit")
+                        font.pixelSize: 22
+                        palette.buttonText: Theme.Theme.accent
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
                         onClicked: Qt.quit()
                     }
                 }
             }
 
             // Панель додавання нотатки вручну.
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 8
-                Layout.rightMargin: 8
-
-                ButtonGroup { id: kindGroup }
-                Repeater {
-                    model: [
-                        { label: qsTr("Усе"), kind: "all" },
-                        { label: qsTr("Текст"), kind: "text" },
-                        { label: qsTr("URL"), kind: "url" },
-                        { label: qsTr("Медіа"), kind: "image" }
-                    ]
-                    ToolButton {
-                        required property var modelData
-                        text: modelData.label
-                        checkable: true
-                        checked: itemModel.kindFilter === modelData.kind
-                        ButtonGroup.group: kindGroup
-                        onClicked: itemModel.kindFilter = modelData.kind
-                    }
-                }
-                ToolButton {
-                    text: itemModel.newestFirst ? qsTr("Спочатку нові") : qsTr("Спочатку старі")
-                    onClicked: itemModel.newestFirst = !itemModel.newestFirst
-                }
-            }
-
             TabBar {
                 id: contentTabs
                 Layout.fillWidth: true
+                Layout.preferredHeight: 58
                 currentIndex: 0
-                TabButton { text: qsTr("Останні") }
-                TabButton { text: qsTr("Закріплені") }
-                TabButton { text: qsTr("Папки") }
+                background: Rectangle { color: "transparent" }
+                TabButton {
+                    id: notesTab
+                    text: qsTr("Notes")
+                    width: (contentTabs.width - 12) / 2
+                    background: Rectangle {
+                        radius: 12
+                        color: notesTab.checked ? Theme.Theme.card : Theme.Theme.surface
+                        border.color: notesTab.checked ? Theme.Theme.divider : "transparent"
+                    }
+                    contentItem: Label {
+                        text: notesTab.text
+                        color: notesTab.checked ? Theme.Theme.text : Theme.Theme.muted
+                        font.pixelSize: 18
+                        font.bold: notesTab.checked
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                TabButton {
+                    id: groupsTab
+                    text: qsTr("Groups")
+                    width: (contentTabs.width - 12) / 2
+                    background: Rectangle {
+                        radius: 12
+                        color: groupsTab.checked ? Theme.Theme.card : Theme.Theme.surface
+                        border.color: groupsTab.checked ? Theme.Theme.divider : "transparent"
+                    }
+                    contentItem: Label {
+                        text: groupsTab.text
+                        color: groupsTab.checked ? Theme.Theme.text : Theme.Theme.muted
+                        font.pixelSize: 18
+                        font.bold: groupsTab.checked
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
                 onCurrentIndexChanged: {
-                    itemModel.pinnedOnly = currentIndex === 1
-                    itemModel.foldersOnly = currentIndex === 2
-                    if (currentIndex !== 2) itemModel.folderFilter = ""
+                    itemModel.pinnedOnly = false
+                    itemModel.foldersOnly = currentIndex === 1
+                    if (currentIndex === 0) itemModel.folderFilter = ""
                 }
             }
-
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                spacing: 6
+                Pane {
+                    Layout.fillWidth: true
+                    padding: 4
+                    background: Rectangle { radius: 20; color: Theme.Theme.divider }
+                    contentItem: RowLayout {
+                        spacing: 2
+                        ButtonGroup { id: kindGroup }
+                        Repeater {
+                            model: [
+                                { label: "All", kind: "all", enabled: true },
+                                { label: "txt", kind: "text", enabled: true },
+                                { label: "URL", kind: "url", enabled: true },
+                                { label: "media", kind: "image", enabled: true },
+                                { label: "files", kind: "all", enabled: false }
+                            ]
+                            ToolButton {
+                                required property var modelData
+                                text: modelData.label
+                                enabled: modelData.enabled
+                                checkable: modelData.enabled
+                                checked: modelData.enabled && itemModel.kindFilter === modelData.kind
+                                ButtonGroup.group: kindGroup
+                                padding: 8
+                                palette.buttonText: enabled ? Theme.Theme.muted : "#b9b5a8"
+                                background: Rectangle {
+                                    radius: 14
+                                    color: checked ? Theme.Theme.card : "transparent"
+                                }
+                                onClicked: itemModel.kindFilter = modelData.kind
+                            }
+                        }
+                    }
+                }
+                ToolButton {
+                    text: itemModel.pinnedOnly ? "\u25c6" : "\u25c7"
+                    Accessible.name: qsTr("Pinned notes")
+                    palette.buttonText: Theme.Theme.accent
+                    background: Rectangle { radius: 10; color: itemModel.pinnedOnly ? Theme.Theme.accentLight : "transparent" }
+                    onClicked: itemModel.pinnedOnly = checked
+                }
+            }
             ComboBox {
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8
-                visible: contentTabs.currentIndex === 2
+                visible: contentTabs.currentIndex === 1 && itemModel.folderNames.length > 0
                 editable: true
                 model: itemModel.folderNames
-                displayText: itemModel.folderFilter.length > 0 ? itemModel.folderFilter : qsTr("Усі папки")
+                displayText: itemModel.folderFilter.length > 0 ? itemModel.folderFilter : qsTr("All groups")
                 onAccepted: itemModel.folderFilter = currentText
                 onActivated: itemModel.folderFilter = currentText
+                background: Rectangle {
+                    radius: 10
+                    color: Theme.Theme.card
+                    border.color: Theme.Theme.divider
+                }
             }
 
-            TextField {
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8
-                placeholderText: qsTr("Пошук")
-                text: itemModel.searchText
-                onTextEdited: itemModel.searchText = text
+                spacing: 4
+                TextField {
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search")
+                    text: itemModel.searchText
+                    onTextEdited: itemModel.searchText = text
+                    color: Theme.Theme.text
+                    background: Rectangle {
+                        radius: 10
+                        color: Theme.Theme.card
+                        border.color: Theme.Theme.border
+                        border.width: 1
+                    }
+                }
+                ToolButton {
+                    text: itemModel.newestFirst ? "DESC" : "ASC"
+                    Accessible.name: qsTr("Sort order")
+                    font.pixelSize: 11
+                    palette.buttonText: Theme.Theme.text
+                    background: Rectangle {
+                        radius: 12
+                        color: Theme.Theme.card
+                        border.color: Theme.Theme.divider
+                    }
+                    onClicked: itemModel.newestFirst = !itemModel.newestFirst
+                }
             }
-
             Pane {
                 id: backupPanel
                 visible: false
                 Layout.fillWidth: true
+                background: Rectangle { radius: 10; color: Theme.Theme.card; border.color: Theme.Theme.divider }
                 contentItem: ColumnLayout {
                     Label { text: qsTr("Encrypted backup") }
                     TextField {
@@ -203,6 +328,7 @@ ApplicationWindow {
 
                 visible: false
                 Layout.fillWidth: true
+                background: Rectangle { radius: 10; color: Theme.Theme.card; border.color: Theme.Theme.divider }
 
                 contentItem: ColumnLayout {
                     spacing: 8
@@ -371,6 +497,7 @@ ApplicationWindow {
             anchors.fill: parent
             visible: !auth.authenticated
             z: 20
+            background: Rectangle { radius: 10; color: Theme.Theme.surface }
 
             contentItem: ScrollView {
                 id: authFormScroll
@@ -383,7 +510,9 @@ ApplicationWindow {
                 spacing: 10
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("NoteBar — профіль")
+                        text: qsTr("NoteBar")
+                        font.pixelSize: 20
+                        color: Theme.Theme.surface
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
                 }
