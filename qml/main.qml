@@ -328,7 +328,13 @@ ApplicationWindow {
             visible: !auth.authenticated
             z: 20
 
-            contentItem: ColumnLayout {
+            contentItem: ScrollView {
+                id: authFormScroll
+                clip: true
+                contentWidth: availableWidth
+
+                ColumnLayout {
+                width: authFormScroll.availableWidth
                 spacing: 10
                 Label {
                     Layout.fillWidth: true
@@ -352,13 +358,13 @@ ApplicationWindow {
                 TextField {
                     id: passwordField
                     Layout.fillWidth: true
-                    placeholderText: auth.initialPasswordSetupRequired
+                    placeholderText: auth.passwordSetupRequiredFor(usernameField.text)
                                      ? qsTr("Створіть пароль (не менше 8 символів)")
                                      : qsTr("Пароль")
                     echoMode: TextInput.Password
                     selectByMouse: true
                     onAccepted: {
-                        if (auth.initialPasswordSetupRequired)
+                        if (auth.passwordSetupRequiredFor(usernameField.text))
                             auth.setInitialPassword(usernameField.text, text)
                         else
                             auth.login(usernameField.text, text)
@@ -366,21 +372,22 @@ ApplicationWindow {
                 }
                 Button {
                     Layout.fillWidth: true
-                    visible: auth.initialPasswordSetupRequired
+                    visible: auth.passwordSetupRequiredFor(usernameField.text)
                     text: qsTr("Задати пароль і ввійти")
                     highlighted: true
                     onClicked: auth.setInitialPassword(usernameField.text, passwordField.text)
                 }
                 Button {
                     Layout.fillWidth: true
-                    visible: !auth.initialPasswordSetupRequired
+                    visible: !auth.passwordSetupRequiredFor(usernameField.text)
                     text: qsTr("Увійти")
                     highlighted: true
                     onClicked: auth.login(usernameField.text, passwordField.text)
                 }
                 Button {
                     Layout.fillWidth: true
-                    visible: !auth.initialPasswordSetupRequired
+                    visible: true
+                    enabled: usernameField.text.trim().length > 0 && passwordField.text.length >= 8
                     text: qsTr("Створити профіль")
                     onClicked: auth.createProfile(usernameField.text, passwordField.text)
                 }
@@ -390,6 +397,7 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                     color: "#b3261e"
                     horizontalAlignment: Text.AlignHCenter
+                }
                 }
             }
         }
@@ -413,6 +421,7 @@ ApplicationWindow {
             onHoveredChanged: dock.setHovered(hovered)
         }
         TapHandler {
+            enabled: dock.collapsed
             onTapped: {
                 if (dock.collapsed) {
                     dock.expand()

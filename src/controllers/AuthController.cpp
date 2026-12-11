@@ -14,6 +14,17 @@ bool AuthController::initialPasswordSetupRequired() const {
     return false;
 }
 
+bool AuthController::passwordSetupRequiredFor(const QString& username) const {
+    const QString requested = username.trimmed();
+    for (const UserProfile& profile : service_.profiles()) {
+        if (QString::fromUtf8(profile.username.data(), static_cast<qsizetype>(profile.username.size()))
+                .compare(requested, Qt::CaseInsensitive) == 0) {
+            return profile.passwordSetupRequired;
+        }
+    }
+    return false;
+}
+
 QVariantList AuthController::profiles() const {
     QVariantList result;
     for (const UserProfile& profile : service_.profiles()) {

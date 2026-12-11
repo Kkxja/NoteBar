@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "services/AuthService.h"
+#include "controllers/AuthController.h"
 #include "storage/Migrations.h"
 
 using namespace notebar;
@@ -11,6 +12,7 @@ class TestAuthService : public QObject {
 private slots:
     void setsPasswordForLegacyProfileAndAuthenticates();
     void createsUniqueProfilesWithIndependentPasswords();
+    void controllerCreatesProfileAndStartsSession();
 };
 
 void TestAuthService::setsPasswordForLegacyProfileAndAuthenticates() {
@@ -38,6 +40,23 @@ void TestAuthService::createsUniqueProfilesWithIndependentPasswords() {
     QCOMPARE(auth.authenticate("second", "second password"), profile);
     QVERIFY(!auth.authenticate("Second", "wrong password").has_value());
     QVERIFY(!auth.createProfile("second", "another password").has_value());
+}
+
+void TestAuthService::controllerCreatesProfileAndStartsSession() {
+    Database db(Database::kInMemory);
+    Migrations::apply(db);
+    AuthService service(db, 1000);
+    AuthController controller(service);
+    QSignalSpy started(&controller, &AuthController::sessionStarted);
+
+    QVERIFY(controller.initialPasswordSetupRequired());
+    QVERIFY(controller.passwordSetupRequiredFor(QStringLiteral("Default")));
+    QVERIFY(!controller.passwordSetupRequiredFor(QStringLiteral("missing")));
+    QVERIFY(controller.createProfile(QStringLiteral("  Second  "), QStringLiteral("secure pass")));
+    QVERIFY(controller.authenticated());
+    QCOMPARE(started.count(), 1);
+    QCOMPARE(controller.profiles().size(), 2);
+    QVERIFY(!controller.passwordSetupRequiredFor(QStringLiteral("second")));
 }
 
 QTEST_GUILESS_MAIN(TestAuthService)

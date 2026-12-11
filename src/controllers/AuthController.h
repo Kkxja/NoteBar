@@ -18,6 +18,7 @@ public:
 
     bool authenticated() const noexcept { return authenticated_; }
     bool initialPasswordSetupRequired() const;
+    Q_INVOKABLE bool passwordSetupRequiredFor(const QString& username) const;
     QVariantList profiles() const;
 
     Q_INVOKABLE bool login(const QString& username, const QString& password);
