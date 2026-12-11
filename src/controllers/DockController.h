@@ -87,7 +87,8 @@ public:
 
     // Перераховує розкладку й одразу застосовує її. Без розкладки нічого не змінює.
     void refreshLayout();
-    Q_INVOKABLE void moveBy(int delta);
+    Q_INVOKABLE void moveBy(qreal delta);
+    Q_INVOKABLE void resetMoveRemainder();
     Q_INVOKABLE void resizeDepthBy(int delta);
     Q_INVOKABLE void resizeLengthBy(int delta);
     Q_INVOKABLE void setDockEdge(const QString& edge);
@@ -139,6 +140,7 @@ private:
     bool locked_ = false;
     bool suppressExpand_ = false;
     bool screensWatched_ = false;
+    qreal moveRemainder_ = 0.0;
 
     QTimer expandTimer_;
     QTimer collapseTimer_;

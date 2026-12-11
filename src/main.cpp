@@ -178,13 +178,23 @@ int main(int argc, char* argv[]) {
             dockSettings.positionRatio = dockPreferences.value(QStringLiteral("dock/positionRatio"),
                                                                 dockSettings.positionRatio).toDouble();
             DockController dock(dockSettings);
+            QTimer dockSettingsSyncTimer;
+            dockSettingsSyncTimer.setSingleShot(true);
+            dockSettingsSyncTimer.setInterval(250);
+            QObject::connect(&dockSettingsSyncTimer, &QTimer::timeout, &app,
+                             [&dockPreferences] { dockPreferences.sync(); });
             QObject::connect(&dock, &DockController::settingsChanged, &app,
-                             [&dock, &dockPreferences] {
+                             [&dock, &dockPreferences, &dockSettingsSyncTimer] {
                                  dockPreferences.setValue(QStringLiteral("dock/edge"), dock.dockEdge());
                                  dockPreferences.setValue(QStringLiteral("dock/depthRatio"), dock.depthRatio());
                                  dockPreferences.setValue(QStringLiteral("dock/lengthRatio"), dock.lengthRatio());
                                  dockPreferences.setValue(QStringLiteral("dock/positionRatio"),
                                                           dock.positionRatio());
+                                 dockSettingsSyncTimer.start();
+                             });
+            QObject::connect(&app, &QCoreApplication::aboutToQuit, &app,
+                             [&dockPreferences, &dockSettingsSyncTimer] {
+                                 dockSettingsSyncTimer.stop();
                                  dockPreferences.sync();
                              });
 

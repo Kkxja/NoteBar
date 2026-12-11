@@ -138,8 +138,8 @@ void DockController::refreshLayout() {
     emit layoutChanged();
 }
 
-void DockController::moveBy(int delta) {
-    if (!layout_ || delta == 0) return;
+void DockController::moveBy(qreal delta) {
+    if (!layout_ || qFuzzyIsNull(delta)) return;
     const QRect area = layout_->workArea;
     const bool vertical = isVerticalEdge(layout_->edge);
     const int start = vertical ? area.top() : area.left();
@@ -147,13 +147,22 @@ void DockController::moveBy(int delta) {
     const int extent = vertical ? area.height() : area.width();
     const int free = std::max(0, extent - length);
     const int origin = vertical ? layout_->expanded.top() : layout_->expanded.left();
-    const int offset = std::clamp(origin + delta - start, 0, free);
+    const qreal accumulated = moveRemainder_ + delta;
+    const int pixelDelta = static_cast<int>(std::lround(accumulated));
+    moveRemainder_ = accumulated - pixelDelta;
+    if (pixelDelta == 0) return;
+    const int offset = std::clamp(origin + pixelDelta - start, 0, free);
     const double ratio = free == 0 ? 0.0 : static_cast<double>(offset) / free;
     if (std::abs(settings_.positionRatio - ratio) < 1e-9) return;
     settings_.positionRatio = ratio;
+    if (offset == 0 || offset == free) moveRemainder_ = 0.0;
     refreshLayout();
     emit positionChanged();
     emit settingsChanged();
+}
+
+void DockController::resetMoveRemainder() {
+    moveRemainder_ = 0.0;
 }
 
 void DockController::resizeDepthBy(int delta) {
@@ -181,8 +190,14 @@ void DockController::resizeLengthBy(int delta) {
     const int minimum = std::max(1, (extent + 3) / 4);
     const int size = static_cast<int>(std::clamp<long long>(static_cast<long long>(current) + delta, minimum, extent));
     if (size == current) return;
+    const int origin = vertical ? layout_->expanded.top() : layout_->expanded.left();
+    const int areaOrigin = vertical ? area.top() : area.left();
+    const int freeLength = extent - size;
+    const int offset = std::clamp(origin - areaOrigin, 0, freeLength);
     settings_.lengthRatio = static_cast<double>(size) / extent;
+    settings_.positionRatio = freeLength == 0 ? 0.0 : static_cast<double>(offset) / freeLength;
     refreshLayout();
+    emit positionChanged();
     emit settingsChanged();
 }
 

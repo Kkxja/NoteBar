@@ -54,10 +54,13 @@ ApplicationWindow {
                         DragHandler {
                             target: null
                             enabled: dock.expanded && !dock.locked
-                            onActiveChanged: parent.lastDrag = 0
+                            onActiveChanged: {
+                                parent.lastDrag = 0
+                                dock.resetMoveRemainder()
+                            }
                             onTranslationChanged: {
                                 const axisOffset = dock.verticalEdge ? translation.y : translation.x
-                                dock.moveBy(Math.round(axisOffset - parent.lastDrag))
+                                dock.moveBy(axisOffset - parent.lastDrag)
                                 parent.lastDrag = axisOffset
                             }
                         }
@@ -272,13 +275,14 @@ ApplicationWindow {
 
         // Коротке повідомлення про помилку дії.
         Rectangle {
+            id: depthResizeHandle
             property real lastDelta: 0
             visible: dock.expanded
-            z: 15
-            color: root.palette.mid
-            opacity: 0.75
-            width: dock.verticalEdge ? 10 : parent.width
-            height: dock.verticalEdge ? parent.height : 10
+            z: 20
+            color: Theme.Theme.accent
+            opacity: 0.95
+            width: dock.verticalEdge ? 12 : parent.width
+            height: dock.verticalEdge ? parent.height : 12
             anchors.left: dock.verticalEdge && dock.edgeIsRight ? parent.left : undefined
             anchors.right: dock.verticalEdge && !dock.edgeIsRight ? parent.right : undefined
             anchors.top: !dock.verticalEdge && dock.edgeIsBottom ? parent.top : undefined
@@ -294,16 +298,24 @@ ApplicationWindow {
                     parent.lastDelta = axisOffset
                 }
             }
+            HoverHandler {
+                cursorShape: dock.verticalEdge ? Qt.SizeHorCursor : Qt.SizeVerCursor
+            }
         }
         Rectangle {
+            id: lengthResizeHandle
             property real lastDelta: 0
             visible: dock.expanded
-            z: 15
-            width: dock.verticalEdge ? 16 : parent.width
-            height: dock.verticalEdge ? 16 : 12
-            color: "transparent"
-            anchors.right: dock.verticalEdge ? parent.right : undefined
-            anchors.bottom: !dock.verticalEdge ? parent.bottom : undefined
+            z: 21
+            width: 18
+            height: 18
+            radius: 4
+            color: Theme.Theme.accent
+            border.color: Theme.Theme.text
+            anchors.left: dock.verticalEdge && dock.edgeIsRight ? parent.left : undefined
+            anchors.right: !dock.verticalEdge || (dock.verticalEdge && !dock.edgeIsRight) ? parent.right : undefined
+            anchors.top: !dock.verticalEdge && dock.edgeIsBottom ? parent.top : undefined
+            anchors.bottom: dock.verticalEdge || (!dock.verticalEdge && !dock.edgeIsBottom) ? parent.bottom : undefined
             DragHandler {
                 target: null
                 enabled: dock.expanded
@@ -313,6 +325,9 @@ ApplicationWindow {
                     dock.resizeLengthBy(Math.round(axisOffset - parent.lastDelta))
                     parent.lastDelta = axisOffset
                 }
+            }
+            HoverHandler {
+                cursorShape: dock.verticalEdge ? Qt.SizeVerCursor : Qt.SizeHorCursor
             }
         }
         Rectangle {
@@ -452,28 +467,22 @@ ApplicationWindow {
     // Тонка смужка, поки панель згорнута: щезає в міру висування.
     Rectangle {
         id: handle
-
         anchors.fill: parent
-        color: root.palette.highlight
-        opacity: 1 - dock.progress
-        visible: opacity > 0
+        z: 5
+        color: Theme.Theme.accent
+        visible: dock.collapsed
+        TapHandler {
+            enabled: dock.collapsed
+            onTapped: dock.expand()
+        }
     }
-
-    // Наведення курсора керує висуванням і ховання, клік по смужці відкриває відразу.
     Item {
         anchors.fill: parent
 
         HoverHandler {
             onHoveredChanged: dock.setHovered(hovered)
         }
-        TapHandler {
-            enabled: dock.collapsed
-            onTapped: {
-                if (dock.collapsed) {
-                    dock.expand()
-                }
-            }
-        }
+
     }
 
     Connections {

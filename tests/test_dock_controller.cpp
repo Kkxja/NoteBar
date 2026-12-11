@@ -84,6 +84,7 @@ private slots:
     void collapseDuringSlideOutReverses();
     void layoutChangeRepositionsTheWindow();
     void canMoveAndResizeWithinBounds();
+    void accumulatesSubpixelDragMovement();
     void supportsHorizontalEdgesAndIndependentResizing();
     void worksWithoutAnyLayout();
 };
@@ -276,6 +277,17 @@ void TestDockController::canMoveAndResizeWithinBounds() {
     QCOMPARE(env.rects.back().right(), 1919);
     env.dock.resizeDepthBy(-10000);
     QCOMPARE(env.dock.panelWidth(), 480);
+}
+
+void TestDockController::accumulatesSubpixelDragMovement() {
+    Env env;
+    env.dock.moveBy(0.4);
+    env.dock.moveBy(0.4);
+    env.dock.moveBy(0.4);
+    QCOMPARE(env.rects.back().top(), 271);
+    env.dock.resetMoveRemainder();
+    env.dock.moveBy(0.4);
+    QCOMPARE(env.rects.back().top(), 271);
 }
 
 void TestDockController::supportsHorizontalEdgesAndIndependentResizing() {
