@@ -5,6 +5,12 @@ namespace notebar {
 AuthController::AuthController(AuthService& service, QObject* parent)
     : QObject(parent), service_(service) {}
 
+void AuthController::setRememberSession(bool remember) {
+    if (rememberSession_ == remember) return;
+    rememberSession_ = remember;
+    emit rememberSessionChanged();
+}
+
 bool AuthController::initialPasswordSetupRequired() const {
     for (const UserProfile& profile : service_.profiles()) {
         if (profile.passwordSetupRequired) {
@@ -48,6 +54,17 @@ bool AuthController::login(const QString& username, const QString& password) {
     return true;
 }
 
+bool AuthController::resumeSession(qlonglong profileId) {
+    if (profileId <= 0) return false;
+    for (const UserProfile& profile : service_.profiles()) {
+        if (profile.id == profileId && !profile.passwordSetupRequired) {
+            startSession(profile.id);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool AuthController::createProfile(const QString& username, const QString& password) {
     const auto profileId = service_.createProfile(username.trimmed().toUtf8().toStdString(),
                                                    password.toUtf8().toStdString());
@@ -79,11 +96,13 @@ void AuthController::logout() {
         return;
     }
     authenticated_ = false;
+    currentProfileId_ = 0;
     emit authenticatedChanged();
     emit sessionEnded();
 }
 
 void AuthController::startSession(std::int64_t profileId) {
+    currentProfileId_ = static_cast<qlonglong>(profileId);
     if (!authenticated_) {
         authenticated_ = true;
         emit authenticatedChanged();

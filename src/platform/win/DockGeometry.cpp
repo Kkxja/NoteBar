@@ -12,98 +12,87 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-
 #include <shellapi.h>
-
 #ifndef ABM_GETAUTOHIDEBAREX
 #define ABM_GETAUTOHIDEBAREX 0x0000000b
 #endif
 #endif
 
 namespace notebar {
-
 std::optional<DockLayout> DockGeometry::compute(const DockInput& input) {
-    if (input.screen.isEmpty()) {
-        return std::nullopt;
-    }
-
+    if (input.screen.isEmpty()) return std::nullopt;
     QRect area = input.workArea.isEmpty() ? input.screen : input.workArea.intersected(input.screen);
-    if (area.isEmpty()) {
-        area = input.screen;
-    }
+    if (area.isEmpty()) area = input.screen;
+    if (input.autoHide.top) area.setTop(area.top() + kAutoHideGapPx);
+    if (input.autoHide.bottom) area.setBottom(area.bottom() - kAutoHideGapPx);
+    if (input.edge == DockEdge::Right && input.autoHide.right) area.setRight(area.right() - kAutoHideGapPx);
+    if (input.edge == DockEdge::Left && input.autoHide.left) area.setLeft(area.left() + kAutoHideGapPx);
+    if (area.isEmpty()) return std::nullopt;
 
-    // Автоприхована панель завдань: не закриваємо крайню смужку її зони виклику.
-    // Видима панель завдань уже виключена з робочої області, відступ їй не потрібен.
-    if (input.autoHide.top) {
-        area.setTop(area.top() + kAutoHideGapPx);
-    }
-    if (input.autoHide.bottom) {
-        area.setBottom(area.bottom() - kAutoHideGapPx);
-    }
-    if (input.edge == DockEdge::Right && input.autoHide.right) {
-        area.setRight(area.right() - kAutoHideGapPx);
-    }
-    if (input.edge == DockEdge::Left && input.autoHide.left) {
-        area.setLeft(area.left() + kAutoHideGapPx);
-    }
-    if (area.isEmpty()) {
-        return std::nullopt;
-    }
-
-    // Панель не ширша за половину робочої області.
-    const int width = std::clamp(input.panelWidth, 1, std::max(1, area.width() / 2));
+    const bool vertical = isVerticalEdge(input.edge);
+    const int cross = vertical ? area.width() : area.height();
+    const int along = vertical ? area.height() : area.width();
+    const int minDepth = std::max(1, (cross + 3) / 4);
+    const int maxDepth = std::max(minDepth, cross * 3 / 4);
+    const int depth = std::clamp(static_cast<int>(std::lround(
+        cross * std::clamp(input.depthRatio, 0.25, 0.75))), minDepth, maxDepth);
+    const int minLength = std::max(1, (along + 3) / 4);
+    const int length = std::clamp(static_cast<int>(std::lround(
+        along * std::clamp(input.lengthRatio, 0.25, 1.0))), minLength, along);
+    const int freeAlong = along - length;
+    const int offset = static_cast<int>(std::lround(
+        freeAlong * std::clamp(input.positionRatio, 0.0, 1.0)));
 
     DockLayout layout;
     layout.edge = input.edge;
-    layout.stripWidth = std::clamp(input.stripWidth, 1, width);
     layout.workArea = area;
-    const double heightRatio = std::clamp(input.panelHeightRatio, 0.25, 0.75);
-    const int minHeight = std::max(1, (area.height() + 3) / 4);
-    const int maxHeight = std::max(minHeight, area.height() * 3 / 4);
-    const int height = std::clamp(static_cast<int>(std::lround(area.height() * heightRatio)),
-                                  minHeight, maxHeight);
-    const int freeHeight = area.height() - height;
-    const double positionRatio = std::clamp(input.positionRatio, 0.0, 1.0);
-    const int top = area.top() + static_cast<int>(std::lround(freeHeight * positionRatio));
-    layout.expanded = (input.edge == DockEdge::Right)
-                          ? QRect(area.right() + 1 - width, top, width, height)
-                          : QRect(area.left(), top, width, height);
+    layout.stripWidth = std::clamp(input.stripWidth, 8, std::min(12, depth));
+    switch (input.edge) {
+    case DockEdge::Left: layout.expanded = QRect(area.left(), area.top() + offset, depth, length); break;
+    case DockEdge::Right: layout.expanded = QRect(area.right() + 1 - depth, area.top() + offset, depth, length); break;
+    case DockEdge::Top: layout.expanded = QRect(area.left() + offset, area.top(), length, depth); break;
+    case DockEdge::Bottom: layout.expanded = QRect(area.left() + offset, area.bottom() + 1 - depth, length, depth); break;
+    }
     return layout;
 }
 
 QRect DockGeometry::rectAt(const DockLayout& layout, double progress) {
-    const double clamped = std::clamp(progress, 0.0, 1.0);
-    const int full = layout.expanded.width();
-    const int width =
-        layout.stripWidth + static_cast<int>(std::lround((full - layout.stripWidth) * clamped));
-
+    const double p = std::clamp(progress, 0.0, 1.0);
+    const bool vertical = isVerticalEdge(layout.edge);
+    const int full = vertical ? layout.expanded.width() : layout.expanded.height();
+    const int size = layout.stripWidth + static_cast<int>(std::lround((full - layout.stripWidth) * p));
     QRect rect = layout.expanded;
-    rect.setWidth(width);
-    if (layout.edge == DockEdge::Right) {
-        rect.moveRight(layout.expanded.right()); // правий край нерухомий
+    if (vertical) {
+        rect.setWidth(size);
+        if (layout.edge == DockEdge::Right) rect.moveRight(layout.expanded.right());
+    } else {
+        rect.setHeight(size);
+        if (layout.edge == DockEdge::Bottom) rect.moveBottom(layout.expanded.bottom());
     }
     return rect;
 }
 
 bool DockGeometry::isEdgeShared(const QRect& screen, DockEdge edge, const QList<QRect>& others) {
     for (const QRect& other : others) {
-        const bool overlapsVertically = other.top() <= screen.bottom() && other.bottom() >= screen.top();
-        if (!overlapsVertically) {
-            continue;
+        const bool vertical = isVerticalEdge(edge);
+        const bool overlaps = vertical
+            ? other.top() <= screen.bottom() && other.bottom() >= screen.top()
+            : other.left() <= screen.right() && other.right() >= screen.left();
+        if (!overlaps) continue;
+        int gap = 0;
+        switch (edge) {
+        case DockEdge::Right: gap = other.left() - screen.right() - 1; break;
+        case DockEdge::Left: gap = screen.left() - other.right() - 1; break;
+        case DockEdge::Bottom: gap = other.top() - screen.bottom() - 1; break;
+        case DockEdge::Top: gap = screen.top() - other.bottom() - 1; break;
         }
-        const int gap = (edge == DockEdge::Right) ? other.left() - (screen.right() + 1)
-                                                  : screen.left() - (other.right() + 1);
-        if (std::abs(gap) <= kSharedEdgeTolerancePx) {
-            return true;
-        }
+        if (std::abs(gap) <= kSharedEdgeTolerancePx) return true;
     }
     return false;
 }
 
 DockEdge DockGeometry::chooseEdge(const QRect& screen, const QList<QRect>& others, DockEdge wanted) {
-    if (!isEdgeShared(screen, wanted, others)) {
-        return wanted;
-    }
+    if (!isEdgeShared(screen, wanted, others)) return wanted;
     const DockEdge alternative = opposite(wanted);
     return isEdgeShared(screen, alternative, others) ? wanted : alternative;
 }
@@ -114,29 +103,19 @@ AutoHideEdges queryAutoHideEdges(const QPoint& monitorTopLeft) {
     const HMONITOR monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
     MONITORINFO info{};
     info.cbSize = sizeof(info);
-    if (monitor == nullptr || GetMonitorInfoW(monitor, &info) == FALSE) {
-        return {};
-    }
-
+    if (monitor == nullptr || GetMonitorInfoW(monitor, &info) == FALSE) return {};
     const auto hasAutoHideBar = [&info](UINT edge) {
         APPBARDATA data{};
         data.cbSize = sizeof(data);
         data.uEdge = edge;
         data.rc = info.rcMonitor;
-        // Повертає HWND автоприхованої панелі на цьому краї цього монітора або 0.
         return SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &data) != 0;
     };
-
-    AutoHideEdges edges;
-    edges.left = hasAutoHideBar(ABE_LEFT);
-    edges.top = hasAutoHideBar(ABE_TOP);
-    edges.right = hasAutoHideBar(ABE_RIGHT);
-    edges.bottom = hasAutoHideBar(ABE_BOTTOM);
-    return edges;
+    return {hasAutoHideBar(ABE_LEFT), hasAutoHideBar(ABE_TOP),
+            hasAutoHideBar(ABE_RIGHT), hasAutoHideBar(ABE_BOTTOM)};
 #else
     static_cast<void>(monitorTopLeft);
     return {};
 #endif
 }
-
 } // namespace notebar

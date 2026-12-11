@@ -36,7 +36,7 @@ Frame {
     }
 
     x: 8
-    width: ListView.view ? ListView.view.width - 16 : 300
+    width: ListView.view ? ListView.view.width - 28 : 300
     padding: 10
 
     background: Rectangle {
@@ -49,6 +49,73 @@ Frame {
         id: confirmTimer
         interval: 3000
         onTriggered: card.confirmingDelete = false
+    }
+
+    property var folderOptions: [qsTr("\u0411\u0435\u0437\u0020\u043f\u0430\u043f\u043a\u0438")].concat(itemModel.folderNames)
+
+    Popup {
+        id: folderPopup
+        parent: Overlay.overlay
+        width: 250
+        padding: 12
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onOpened: {
+            const point = folderButton.mapToItem(parent, 0, folderButton.height)
+            x = Math.max(8, Math.min(point.x, parent.width - width - 8))
+            y = Math.max(8, Math.min(point.y, parent.height - height - 8))
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("\u041f\u0435\u0440\u0435\u043c\u0456\u0441\u0442\u0438\u0442\u0438\u0020\u0434\u043e\u0020\u043f\u0430\u043f\u043a\u0438")
+                font.bold: true
+            }
+            ComboBox {
+                Layout.fillWidth: true
+                model: card.folderOptions
+                currentIndex: card.folderName.length
+                              ? card.folderOptions.indexOf(card.folderName) : 0
+                onActivated: function(index) {
+                    itemModel.setFolder(card.itemId, index === 0 ? "" : currentText)
+                    folderPopup.close()
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ToolButton {
+                    text: "+"
+                    Accessible.name: qsTr("\u0421\u0442\u0432\u043e\u0440\u0438\u0442\u0438\u0020\u043f\u0430\u043f\u043a\u0443")
+                    onClicked: {
+                        newFolderRow.visible = true
+                        newFolderField.forceActiveFocus()
+                    }
+                }
+                Label { text: qsTr("\u041d\u043e\u0432\u0430\u0020\u043f\u0430\u043f\u043a\u0430") }
+            }
+            RowLayout {
+                id: newFolderRow
+                Layout.fillWidth: true
+                visible: false
+                TextField {
+                    id: newFolderField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("\u041d\u0430\u0437\u0432\u0430\u0020\u043f\u0430\u043f\u043a\u0438")
+                    onAccepted: createFolderButton.clicked()
+                }
+                Button {
+                    id: createFolderButton
+                    text: qsTr("\u0421\u0442\u0432\u043e\u0440\u0438\u0442\u0438")
+                    enabled: newFolderField.text.trim().length > 0
+                    onClicked: {
+                        itemModel.setFolder(card.itemId, newFolderField.text.trim())
+                        folderPopup.close()
+                    }
+                }
+            }
+        }
     }
 
     contentItem: ColumnLayout {
@@ -172,15 +239,12 @@ Frame {
                 flat: true
                 onClicked: card.startEditing()
             }
-            TextField {
-                Layout.preferredWidth: 110
-                placeholderText: card.folderName.length ? card.folderName : qsTr("Папка")
-                text: ""
-                selectByMouse: true
-                onAccepted: {
-                    itemModel.setFolder(card.itemId, text)
-                    clear()
-                }
+            ToolButton {
+                id: folderButton
+                text: "\uD83D\uDCC1"
+                Accessible.name: card.folderName.length ? qsTr("\u041f\u0430\u043f\u043a\u0430\u003a\u0020\u0025\u0031").arg(card.folderName) : qsTr("\u041f\u0435\u0440\u0435\u043c\u0456\u0441\u0442\u0438\u0442\u0438\u0020\u0434\u043e\u0020\u043f\u0430\u043f\u043a\u0438")
+                flat: true
+                onClicked: folderPopup.open()
             }
             Item {
                 Layout.fillWidth: true

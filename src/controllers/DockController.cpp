@@ -46,9 +46,9 @@ std::optional<DockLayout> systemLayout(const DockSettings& settings) {
     input.edge = settings.avoidSharedEdge
                      ? DockGeometry::chooseEdge(input.screen, others, settings.edge)
                      : settings.edge;
-    input.panelWidth = settings.panelWidth;
+    input.depthRatio = settings.depthRatio;
+    input.lengthRatio = settings.lengthRatio;
     input.stripWidth = settings.stripWidth;
-    input.panelHeightRatio = settings.panelHeightRatio;
     input.positionRatio = settings.positionRatio;
     input.autoHide = queryAutoHideEdges(input.screen.topLeft());
     return DockGeometry::compute(input);
@@ -58,8 +58,8 @@ std::optional<DockLayout> systemLayout(const DockSettings& settings) {
 
 DockController::DockController(DockSettings settings, QObject* parent)
     : QObject(parent), settings_(std::move(settings)), layoutSource_(&systemLayout) {
-    settings_.panelWidth = std::clamp(settings_.panelWidth, 1, 2000);
-    settings_.panelHeightRatio = std::clamp(settings_.panelHeightRatio, 0.25, 0.75);
+    settings_.depthRatio = std::clamp(settings_.depthRatio, 0.25, 0.75);
+    settings_.lengthRatio = std::clamp(settings_.lengthRatio, 0.25, 1.0);
     settings_.positionRatio = std::clamp(settings_.positionRatio, 0.0, 1.0);
     expandTimer_.setSingleShot(true);
     expandTimer_.setInterval(settings_.hoverDelayMs);
@@ -80,7 +80,7 @@ DockController::DockController(DockSettings settings, QObject* parent)
 }
 
 int DockController::panelWidth() const {
-    return layout_.has_value() ? layout_->expanded.width() : settings_.panelWidth;
+    return layout_.has_value() ? layout_->expanded.width() : 0;
 }
 
 int DockController::panelHeight() const {
@@ -89,6 +89,20 @@ int DockController::panelHeight() const {
 
 bool DockController::edgeIsRight() const {
     return (layout_.has_value() ? layout_->edge : settings_.edge) == DockEdge::Right;
+}
+
+bool DockController::edgeIsBottom() const {
+    return (layout_.has_value() ? layout_->edge : settings_.edge) == DockEdge::Bottom;
+}
+
+QString DockController::dockEdge() const {
+    switch (settings_.edge) {
+    case DockEdge::Left: return QStringLiteral("left");
+    case DockEdge::Right: return QStringLiteral("right");
+    case DockEdge::Top: return QStringLiteral("top");
+    case DockEdge::Bottom: return QStringLiteral("bottom");
+    }
+    return QStringLiteral("right");
 }
 
 void DockController::attachWindow(QWindow* window) {
@@ -124,33 +138,65 @@ void DockController::refreshLayout() {
     emit layoutChanged();
 }
 
-void DockController::moveBy(int deltaY) {
-    if (!layout_ || deltaY == 0) return;
+void DockController::moveBy(int delta) {
+    if (!layout_ || delta == 0) return;
     const QRect area = layout_->workArea;
-    const int freeHeight = std::max(0, area.height() - layout_->expanded.height());
-    const int top = std::clamp(layout_->expanded.top() + deltaY, area.top(), area.top() + freeHeight);
-    const double ratio = freeHeight == 0 ? 0.0 : static_cast<double>(top - area.top()) / freeHeight;
+    const bool vertical = isVerticalEdge(layout_->edge);
+    const int start = vertical ? area.top() : area.left();
+    const int length = vertical ? layout_->expanded.height() : layout_->expanded.width();
+    const int extent = vertical ? area.height() : area.width();
+    const int free = std::max(0, extent - length);
+    const int origin = vertical ? layout_->expanded.top() : layout_->expanded.left();
+    const int offset = std::clamp(origin + delta - start, 0, free);
+    const double ratio = free == 0 ? 0.0 : static_cast<double>(offset) / free;
     if (std::abs(settings_.positionRatio - ratio) < 1e-9) return;
     settings_.positionRatio = ratio;
     refreshLayout();
     emit positionChanged();
+    emit settingsChanged();
 }
 
-void DockController::resizeBy(int deltaY) {
-    if (!layout_ || deltaY == 0) return;
+void DockController::resizeDepthBy(int delta) {
+    if (!layout_ || delta == 0) return;
     const QRect area = layout_->workArea;
-    const int minHeight = std::max(1, (area.height() + 3) / 4);
-    const int maxHeight = std::max(minHeight, area.height() * 3 / 4);
-    const auto requested = static_cast<long long>(layout_->expanded.height()) + deltaY;
-    const int height = static_cast<int>(std::clamp<long long>(requested, minHeight, maxHeight));
-    if (height == layout_->expanded.height()) return;
-    const int freeHeight = std::max(0, area.height() - height);
-    const int top = std::clamp(layout_->expanded.top(), area.top(), area.top() + freeHeight);
-    settings_.panelHeightRatio = static_cast<double>(height) / area.height();
-    settings_.positionRatio = freeHeight == 0 ? 0.0 : static_cast<double>(top - area.top()) / freeHeight;
+    const bool vertical = isVerticalEdge(layout_->edge);
+    const int extent = vertical ? area.width() : area.height();
+    const int current = vertical ? layout_->expanded.width() : layout_->expanded.height();
+    const int minimum = std::max(1, (extent + 3) / 4);
+    const int maximum = std::max(minimum, extent * 3 / 4);
+    const int size = static_cast<int>(std::clamp<long long>(static_cast<long long>(current) + delta, minimum, maximum));
+    if (size == current) return;
+    settings_.depthRatio = static_cast<double>(size) / extent;
     refreshLayout();
     emit panelHeightChanged();
-    emit positionChanged();
+    emit settingsChanged();
+}
+
+void DockController::resizeLengthBy(int delta) {
+    if (!layout_ || delta == 0) return;
+    const QRect area = layout_->workArea;
+    const bool vertical = isVerticalEdge(layout_->edge);
+    const int extent = vertical ? area.height() : area.width();
+    const int current = vertical ? layout_->expanded.height() : layout_->expanded.width();
+    const int minimum = std::max(1, (extent + 3) / 4);
+    const int size = static_cast<int>(std::clamp<long long>(static_cast<long long>(current) + delta, minimum, extent));
+    if (size == current) return;
+    settings_.lengthRatio = static_cast<double>(size) / extent;
+    refreshLayout();
+    emit settingsChanged();
+}
+
+void DockController::setDockEdge(const QString& edge) {
+    DockEdge value;
+    if (edge == QStringLiteral("left")) value = DockEdge::Left;
+    else if (edge == QStringLiteral("right")) value = DockEdge::Right;
+    else if (edge == QStringLiteral("top")) value = DockEdge::Top;
+    else if (edge == QStringLiteral("bottom")) value = DockEdge::Bottom;
+    else return;
+    if (settings_.edge == value) return;
+    settings_.edge = value;
+    refreshLayout();
+    emit settingsChanged();
 }
 
 void DockController::setHovered(bool hovered) {

@@ -13,6 +13,7 @@ private slots:
     void setsPasswordForLegacyProfileAndAuthenticates();
     void createsUniqueProfilesWithIndependentPasswords();
     void controllerCreatesProfileAndStartsSession();
+    void resumesOnlyProfilesWithConfiguredPasswords();
 };
 
 void TestAuthService::setsPasswordForLegacyProfileAndAuthenticates() {
@@ -57,6 +58,25 @@ void TestAuthService::controllerCreatesProfileAndStartsSession() {
     QCOMPARE(started.count(), 1);
     QCOMPARE(controller.profiles().size(), 2);
     QVERIFY(!controller.passwordSetupRequiredFor(QStringLiteral("second")));
+}
+
+void TestAuthService::resumesOnlyProfilesWithConfiguredPasswords() {
+    Database db(Database::kInMemory);
+    Migrations::apply(db);
+    AuthService service(db, 1000);
+    AuthController controller(service);
+    QVERIFY(!controller.resumeSession(1));
+    QVERIFY(controller.createProfile(QStringLiteral("Personal"), QStringLiteral("secure pass")));
+    const qlonglong profileId = controller.currentProfileId();
+    QVERIFY(profileId > 0);
+    controller.logout();
+    QVERIFY(!controller.authenticated());
+    QVERIFY(controller.resumeSession(profileId));
+    QVERIFY(controller.authenticated());
+    QCOMPARE(controller.currentProfileId(), profileId);
+    QVERIFY(controller.rememberSession() == false);
+    controller.setRememberSession(true);
+    QVERIFY(controller.rememberSession());
 }
 
 QTEST_GUILESS_MAIN(TestAuthService)

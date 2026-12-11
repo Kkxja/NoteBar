@@ -28,11 +28,8 @@ ApplicationWindow {
     Item {
         id: panel
 
-        width: dock.panelWidth
-        height: dock.panelHeight
+        anchors.fill: parent
         visible: dock.progress > 0
-        anchors.right: dock.edgeIsRight ? parent.right : undefined
-        anchors.left: dock.edgeIsRight ? undefined : parent.left
 
         ColumnLayout {
             anchors.fill: parent
@@ -53,14 +50,15 @@ ApplicationWindow {
                         font.bold: true
                         elide: Text.ElideRight
                         Layout.fillWidth: true
-                        property real lastDragY: 0
+                        property real lastDrag: 0
                         DragHandler {
                             target: null
                             enabled: dock.expanded && !dock.locked
-                            onActiveChanged: parent.lastDragY = 0
+                            onActiveChanged: parent.lastDrag = 0
                             onTranslationChanged: {
-                                dock.moveBy(Math.round(translation.y - parent.lastDragY))
-                                parent.lastDragY = translation.y
+                                const axisOffset = dock.verticalEdge ? translation.y : translation.x
+                                dock.moveBy(Math.round(axisOffset - parent.lastDrag))
+                                parent.lastDrag = axisOffset
                             }
                         }
                     }
@@ -78,8 +76,13 @@ ApplicationWindow {
                         text: dock.locked ? qsTr("Відпустити") : qsTr("Утримувати")
                         onClicked: dock.locked = !dock.locked
                     }
+                    ComboBox {
+                        model: [qsTr("Left"), qsTr("Right"), qsTr("Top"), qsTr("Bottom")]
+                        currentIndex: ["left", "right", "top", "bottom"].indexOf(dock.dockEdge)
+                        onActivated: function(index) { dock.setDockEdge(["left", "right", "top", "bottom"][index]) }
+                    }
                     ToolButton {
-                        text: qsTr("Профіль")
+                        text: qsTr("Profile")
                         onClicked: auth.logout()
                     }
                     ToolButton {
@@ -243,6 +246,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
+                rightMargin: 12
                 spacing: 6
                 topMargin: 8
                 bottomMargin: 8
@@ -251,6 +255,7 @@ ApplicationWindow {
 
                 ScrollBar.vertical: ScrollBar {
                     policy: ScrollBar.AsNeeded
+                    width: 8
                 }
 
                 Label {
@@ -267,25 +272,49 @@ ApplicationWindow {
 
         // Коротке повідомлення про помилку дії.
         Rectangle {
-            property real lastDragY: 0
+            property real lastDelta: 0
             visible: dock.expanded
             z: 15
-            width: parent.width
-            height: 10
-            anchors.bottom: parent.bottom
             color: root.palette.mid
             opacity: 0.75
+            width: dock.verticalEdge ? 10 : parent.width
+            height: dock.verticalEdge ? parent.height : 10
+            anchors.left: dock.verticalEdge && dock.edgeIsRight ? parent.left : undefined
+            anchors.right: dock.verticalEdge && !dock.edgeIsRight ? parent.right : undefined
+            anchors.top: !dock.verticalEdge && dock.edgeIsBottom ? parent.top : undefined
+            anchors.bottom: !dock.verticalEdge && !dock.edgeIsBottom ? parent.bottom : undefined
             DragHandler {
                 target: null
                 enabled: dock.expanded
-                onActiveChanged: parent.lastDragY = 0
+                onActiveChanged: parent.lastDelta = 0
                 onTranslationChanged: {
-                    dock.resizeBy(Math.round(translation.y - parent.lastDragY))
-                    parent.lastDragY = translation.y
+                    const axisOffset = dock.verticalEdge ? translation.x : translation.y
+                    const direction = (dock.edgeIsRight || dock.edgeIsBottom) ? -1 : 1
+                    dock.resizeDepthBy(Math.round((axisOffset - parent.lastDelta) * direction))
+                    parent.lastDelta = axisOffset
                 }
             }
         }
-
+        Rectangle {
+            property real lastDelta: 0
+            visible: dock.expanded
+            z: 15
+            width: dock.verticalEdge ? 16 : parent.width
+            height: dock.verticalEdge ? 16 : 12
+            color: "transparent"
+            anchors.right: dock.verticalEdge ? parent.right : undefined
+            anchors.bottom: !dock.verticalEdge ? parent.bottom : undefined
+            DragHandler {
+                target: null
+                enabled: dock.expanded
+                onActiveChanged: parent.lastDelta = 0
+                onTranslationChanged: {
+                    const axisOffset = dock.verticalEdge ? translation.y : translation.x
+                    dock.resizeLengthBy(Math.round(axisOffset - parent.lastDelta))
+                    parent.lastDelta = axisOffset
+                }
+            }
+        }
         Rectangle {
             id: toast
 
@@ -331,10 +360,11 @@ ApplicationWindow {
             contentItem: ScrollView {
                 id: authFormScroll
                 clip: true
-                contentWidth: availableWidth
+                contentWidth: availableWidth - 10
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 8 }
 
                 ColumnLayout {
-                width: authFormScroll.availableWidth
+                width: authFormScroll.availableWidth - 10
                 spacing: 10
                 Label {
                     Layout.fillWidth: true
@@ -354,6 +384,22 @@ ApplicationWindow {
                     placeholderText: qsTr("Ім’я профілю")
                     text: auth.initialPasswordSetupRequired ? "Default" : ""
                     selectByMouse: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("\u0044\u0065\u0066\u0061\u0075\u006c\u0074\u0020\u2014\u0020\u0441\u0438\u0441\u0442\u0435\u043c\u043d\u0438\u0439\u0020\u043f\u0440\u043e\u0444\u0456\u043b\u044c\u0020\u0434\u043b\u044f\u0020\u0432\u0436\u0435\u0020\u043d\u0430\u044f\u0432\u043d\u0438\u0445\u0020\u043d\u043e\u0442\u0430\u0442\u043e\u043a\u002e\u0020\u0421\u0442\u0432\u043e\u0440\u0456\u0442\u044c\u0020\u0432\u043b\u0430\u0441\u043d\u0438\u0439\u0020\u043f\u0440\u043e\u0444\u0456\u043b\u044c\u002c\u0020\u0449\u043e\u0431\u0020\u043f\u043e\u0447\u0430\u0442\u0438\u0020\u0437\u0020\u043e\u043a\u0440\u0435\u043c\u043e\u0433\u043e\u0020\u043e\u0431\u043b\u0456\u043a\u043e\u0432\u043e\u0433\u043e\u0020\u0437\u0430\u043f\u0438\u0441\u0443\u002e")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("\u041f\u0430\u0440\u043e\u043b\u044c\u003a\u0020\u0449\u043e\u043d\u0430\u0439\u043c\u0435\u043d\u0448\u0435\u0020\u0038\u0020\u0441\u0438\u043c\u0432\u043e\u043b\u0456\u0432\u002c\u0020\u0434\u043e\u0020\u0031\u0030\u0032\u0034\u0020\u0431\u0430\u0439\u0442\u0456\u0432\u002e")
+                }
+                CheckBox {
+                    Layout.fillWidth: true
+                    text: qsTr("\u041d\u0435\u0020\u0432\u0438\u0445\u043e\u0434\u0438\u0442\u0438")
+                    checked: auth.rememberSession
+                    onToggled: auth.rememberSession = checked
                 }
                 TextField {
                     id: passwordField

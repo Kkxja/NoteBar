@@ -9,6 +9,7 @@
 #include <QWindow>
 
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <optional>
 #include <string>
@@ -27,6 +28,7 @@
 #include "services/ItemService.h"
 #include "services/WriterThread.h"
 #include "storage/Database.h"
+#include "storage/Crypto.h"
 #include "storage/ImageStore.h"
 #include "storage/IntegrityGuard.h"
 #include "storage/SqliteItemRepository.h"
@@ -80,6 +82,27 @@ void logExpiry(const ExpiryReport& report) {
     }
     qInfo() << "Cleanup: expired items" << report.expiredItems << ", image files"
             << report.imageFilesDeleted << ", orphan files" << report.orphanFilesDeleted;
+}
+
+QByteArray protectProfileId(qlonglong profileId) {
+    crypto::Bytes plain(sizeof(profileId));
+    std::memcpy(plain.data(), &profileId, sizeof(profileId));
+    const crypto::Bytes protectedBytes = crypto::dpapiProtect(plain);
+    return QByteArray(reinterpret_cast<const char*>(protectedBytes.data()),
+                      static_cast<qsizetype>(protectedBytes.size()));
+}
+
+std::optional<qlonglong> unprotectProfileId(const QByteArray& protectedData) {
+    try {
+        const crypto::Bytes blob(protectedData.begin(), protectedData.end());
+        const crypto::Bytes plain = crypto::dpapiUnprotect(blob);
+        if (plain.size() != sizeof(qlonglong)) return std::nullopt;
+        qlonglong profileId = 0;
+        std::memcpy(&profileId, plain.data(), sizeof(profileId));
+        return profileId > 0 ? std::optional<qlonglong>(profileId) : std::nullopt;
+    } catch (...) {
+        return std::nullopt;
+    }
 }
 
 } // namespace
@@ -140,24 +163,26 @@ int main(int argc, char* argv[]) {
             // Налаштування панелі поки типові (сторона, ширина, затримки).
             QSettings dockPreferences(QString::fromStdWString(paths.settingsFile().wstring()),
                                       QSettings::IniFormat);
+            authController.setRememberSession(
+                dockPreferences.value(QStringLiteral("auth/rememberSession"), false).toBool());
             DockSettings dockSettings;
-            dockSettings.panelWidth = dockPreferences.value(QStringLiteral("dock/panelWidth"),
-                                                             dockSettings.panelWidth).toInt();
-            dockSettings.panelHeightRatio = dockPreferences.value(QStringLiteral("dock/heightRatio"),
-                                                                   dockSettings.panelHeightRatio).toDouble();
+            const QString savedEdge = dockPreferences.value(QStringLiteral("dock/edge"),
+                                                             QStringLiteral("right")).toString();
+            if (savedEdge == QStringLiteral("left")) dockSettings.edge = DockEdge::Left;
+            else if (savedEdge == QStringLiteral("top")) dockSettings.edge = DockEdge::Top;
+            else if (savedEdge == QStringLiteral("bottom")) dockSettings.edge = DockEdge::Bottom;
+            dockSettings.depthRatio = dockPreferences.value(QStringLiteral("dock/depthRatio"),
+                                                             dockSettings.depthRatio).toDouble();
+            dockSettings.lengthRatio = dockPreferences.value(QStringLiteral("dock/lengthRatio"),
+                                                              dockSettings.lengthRatio).toDouble();
             dockSettings.positionRatio = dockPreferences.value(QStringLiteral("dock/positionRatio"),
                                                                 dockSettings.positionRatio).toDouble();
             DockController dock(dockSettings);
-            QObject::connect(&dock, &DockController::panelHeightChanged, &app,
+            QObject::connect(&dock, &DockController::settingsChanged, &app,
                              [&dock, &dockPreferences] {
-                                 dockPreferences.setValue(QStringLiteral("dock/heightRatio"),
-                                                          dock.panelHeightRatio());
-                                 dockPreferences.setValue(QStringLiteral("dock/positionRatio"),
-                                                          dock.positionRatio());
-                                 dockPreferences.sync();
-                             });
-            QObject::connect(&dock, &DockController::positionChanged, &app,
-                             [&dock, &dockPreferences] {
+                                 dockPreferences.setValue(QStringLiteral("dock/edge"), dock.dockEdge());
+                                 dockPreferences.setValue(QStringLiteral("dock/depthRatio"), dock.depthRatio());
+                                 dockPreferences.setValue(QStringLiteral("dock/lengthRatio"), dock.lengthRatio());
                                  dockPreferences.setValue(QStringLiteral("dock/positionRatio"),
                                                           dock.positionRatio());
                                  dockPreferences.sync();
@@ -190,7 +215,15 @@ int main(int argc, char* argv[]) {
             engine.rootContext()->setContextProperty(QStringLiteral("auth"), &authController);
             engine.rootContext()->setContextProperty(QStringLiteral("backup"), &exportController);
             QObject::connect(&authController, &AuthController::sessionStarted, &app,
-                             [&model, &repository, &listener, &cleanupTimer, &scheduleCleanup](qlonglong id) {
+                             [&authController, &dockPreferences, &model, &repository, &listener,
+                              &cleanupTimer, &scheduleCleanup](qlonglong id) {
+                                 if (authController.rememberSession()) {
+                                     dockPreferences.setValue(QStringLiteral("auth/rememberedProfile"),
+                                                              protectProfileId(id));
+                                 } else {
+                                     dockPreferences.remove(QStringLiteral("auth/rememberedProfile"));
+                                 }
+                                 dockPreferences.sync();
                                  repository.setUserId(id);
                                  model.switchProfile(id);
                                  if (!listener.start()) {
@@ -200,9 +233,20 @@ int main(int argc, char* argv[]) {
                                  scheduleCleanup();
                              });
             QObject::connect(&authController, &AuthController::sessionEnded, &app,
-                             [&listener, &cleanupTimer] {
+                             [&dockPreferences, &listener, &cleanupTimer] {
+                                 dockPreferences.remove(QStringLiteral("auth/rememberedProfile"));
+                                 dockPreferences.sync();
                                  listener.stop();
                                  cleanupTimer.stop();
+                             });
+            QObject::connect(&authController, &AuthController::rememberSessionChanged, &app,
+                             [&authController, &dockPreferences] {
+                                 dockPreferences.setValue(QStringLiteral("auth/rememberSession"),
+                                                          authController.rememberSession());
+                                 if (!authController.rememberSession()) {
+                                     dockPreferences.remove(QStringLiteral("auth/rememberedProfile"));
+                                 }
+                                 dockPreferences.sync();
                              });
             QObject::connect(
                 &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -216,6 +260,14 @@ int main(int argc, char* argv[]) {
             }
             if (window != nullptr) {
                 dock.attachWindow(window);
+                if (authController.rememberSession()) {
+                    const auto profileId = unprotectProfileId(
+                        dockPreferences.value(QStringLiteral("auth/rememberedProfile")).toByteArray());
+                    if (!profileId || !authController.resumeSession(*profileId)) {
+                        dockPreferences.remove(QStringLiteral("auth/rememberedProfile"));
+                        dockPreferences.sync();
+                    }
+                }
             } else {
                 qCritical() << "The main window was not created";
                 QMetaObject::invokeMethod(

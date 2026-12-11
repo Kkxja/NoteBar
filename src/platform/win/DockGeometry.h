@@ -12,10 +12,22 @@ namespace notebar {
 enum class DockEdge {
     Left,
     Right,
+    Top,
+    Bottom,
 };
 
 constexpr DockEdge opposite(DockEdge edge) noexcept {
-    return edge == DockEdge::Right ? DockEdge::Left : DockEdge::Right;
+    switch (edge) {
+    case DockEdge::Left: return DockEdge::Right;
+    case DockEdge::Right: return DockEdge::Left;
+    case DockEdge::Top: return DockEdge::Bottom;
+    case DockEdge::Bottom: return DockEdge::Top;
+    }
+    return DockEdge::Right;
+}
+
+constexpr bool isVerticalEdge(DockEdge edge) noexcept {
+    return edge == DockEdge::Left || edge == DockEdge::Right;
 }
 
 // З яких боків монітора є панель завдань, що автоматично ховається.
@@ -27,20 +39,20 @@ struct AutoHideEdges {
 };
 
 struct DockInput {
-    double panelHeightRatio = 1.0;
+    double depthRatio = 0.30;
+    double lengthRatio = 0.5;
     double positionRatio = 0.5;
     QRect screen;   // повна геометрія монітора
     QRect workArea; // робоча область (без панелі завдань); порожня означає весь монітор
     DockEdge edge = DockEdge::Right;
-    int panelWidth = 380; // ширина розгорнутої панелі
-    int stripWidth = 4;   // ширина згорнутої смужки
+    int stripWidth = 10;
     AutoHideEdges autoHide;
 };
 
 struct DockLayout {
     QRect workArea;
     QRect expanded;        // розгорнута панель, притиснута до краю
-    int stripWidth = 4;    // ширина смужки, до якої панель згортається
+    int stripWidth = 10;
     DockEdge edge = DockEdge::Right;
 };
 
