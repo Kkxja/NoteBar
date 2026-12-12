@@ -202,6 +202,28 @@ void ItemListModel::setFolder(qlonglong id, const QString& folder) {
     });
 }
 
+void ItemListModel::removeFolder(
+    const QString& folder,
+    bool deleteNotes
+) {
+    if (folder.isEmpty()) {
+        return;
+    }
+
+    const std::string utf8 =
+        folder.toUtf8().toStdString();
+
+    runOnWriter([this, utf8, deleteNotes] {
+        if (!service_.removeFolder(utf8, deleteNotes)) {
+            reportFailure(tr("Could not delete the group"));
+        }
+    });
+
+    if (folderFilter_ == folder) {
+        setFolderFilter(QString());
+    }
+}
+
 void ItemListModel::switchProfile(qlonglong profileId) {
     if (profileId <= 0) {
         return;

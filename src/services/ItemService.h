@@ -66,6 +66,7 @@ public:
     // продовжується, бо редагування є активністю.
     TextOutcome editText(std::int64_t id, const std::string& text);
     bool setFolder(std::int64_t id, const std::string& folder);
+    bool removeFolder(const std::string& folder, bool deleteNotes);
     void setUserId(std::int64_t userId) { repository_.setUserId(userId); }
 
 private:

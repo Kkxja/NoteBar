@@ -29,9 +29,17 @@ ApplicationWindow {
     }
 
     property bool groupMenuOpen: false
-    readonly property bool keepPanelOpen: groupMenuOpen || groupFilterCombo.popup.visible || authProfileCombo.popup.visible
-        || profilePopup.visible || settingsPopup.visible || transferPopup.visible
-        || exportDialog.visible || importDialog.visible
+    readonly property bool keepPanelOpen:
+       groupMenuOpen
+    || groupFilterCombo.popup.visible
+    || authProfileCombo.popup.visible
+    || profilePopup.visible
+    || settingsPopup.visible
+    || transferPopup.visible
+    || exportDialog.visible
+    || importDialog.visible
+    || deleteGroupPopup.visible
+    
     readonly property bool effectiveHover: panelHover.hovered || keepPanelOpen
     onEffectiveHoverChanged: dock.setHovered(effectiveHover)
     onActiveChanged: dock.setActive(active)
@@ -712,27 +720,78 @@ ApplicationWindow {
 
                 // Вибір групи
 
-                StyledCombo {
-                    id: groupFilterCombo
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.bottomMargin: 8
 
+                    spacing: 4
+
                     visible: contentTabs.currentIndex === 1
-                             && itemModel.folderNames.length > 0
+                            && itemModel.folderNames.length > 0
 
-                    model: ["All groups"].concat(
-                        itemModel.folderNames
-                    )
+                    StyledCombo {
+                        id: groupFilterCombo
 
-                    displayText: itemModel.folderFilter.length > 0
-                               ? itemModel.folderFilter
-                               : qsTr("All groups")
+                        Layout.fillWidth: true
 
-                    onActivated: function(index) {
-                        itemModel.folderFilter =
-                            index === 0 ? "" : currentText
+                        model: ["All groups"].concat(
+                            itemModel.folderNames
+                        )
+
+                        displayText: itemModel.folderFilter.length > 0
+                                ? itemModel.folderFilter
+                                : qsTr("All groups")
+
+                        onActivated: function(index) {
+                            itemModel.folderFilter =
+                                index === 0 ? "" : currentText
+                        }
                     }
 
+                    Button {
+                        id: deleteGroupButton
+
+                        Layout.preferredWidth: 56
+                        Layout.preferredHeight: 30
+
+                        enabled: itemModel.folderFilter.length > 0
+
+                        focusPolicy: Qt.NoFocus
+                        padding: 0
+
+                        text: qsTr("Delete")
+
+                        background: Rectangle {
+                            radius: 9
+
+                            color: deleteGroupButton.down
+                                ? Theme.Theme.inactive
+                                : Theme.Theme.card
+
+                            border.width: 1
+                            border.color: Theme.Theme.divider
+                        }
+
+                        contentItem: Label {
+                            text: deleteGroupButton.text
+
+                            font.pixelSize: 11
+
+                            color: deleteGroupButton.enabled
+                                ? Theme.Theme.text
+                                : Theme.Theme.muted
+
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        onClicked: {
+                            deleteGroupPopup.groupName =
+                                itemModel.folderFilter
+
+                            deleteGroupPopup.open()
+                        }
+                    }
                 }
 
                 // Пошук та сортування
@@ -1606,6 +1665,120 @@ ApplicationWindow {
     }
 
     // Налаштування
+
+    Popup {
+        id: deleteGroupPopup
+
+        property string groupName: ""
+
+        parent: Overlay.overlay
+
+        anchors.centerIn: parent
+
+        width: Math.min(300, parent.width - 16)
+
+        padding: 12
+        margins: 8
+
+        modal: true
+        focus: true
+
+        closePolicy: Popup.CloseOnEscape
+                    | Popup.CloseOnPressOutside
+
+        onOpened: {
+            deleteGroupNotesCheck.checked = false
+        }
+
+        background: Rectangle {
+            radius: 11
+            color: Theme.Theme.card
+
+            border.width: 1
+            border.color: Theme.Theme.divider
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Label {
+                Layout.fillWidth: true
+
+                text: qsTr("Delete group")
+
+                font.pixelSize: 16
+                font.bold: true
+
+                color: Theme.Theme.text
+            }
+
+            Label {
+                Layout.fillWidth: true
+
+                text: qsTr('Delete group "%1"?')
+                    .arg(deleteGroupPopup.groupName)
+
+                font.pixelSize: 13
+
+                color: Theme.Theme.text
+
+                wrapMode: Text.Wrap
+            }
+
+            StyledCheck {
+                id: deleteGroupNotesCheck
+
+                Layout.fillWidth: true
+
+                text: qsTr("Delete notes in this group")
+
+                checked: false
+            }
+
+            Label {
+                Layout.fillWidth: true
+
+                text: deleteGroupNotesCheck.checked
+                    ? qsTr("The group and its notes will be deleted.")
+                    : qsTr("Notes will remain in your history.")
+
+                font.pixelSize: 11
+
+                color: Theme.Theme.muted
+
+                wrapMode: Text.Wrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                spacing: 8
+
+                MenuButton {
+                    Layout.fillWidth: true
+
+                    text: qsTr("Cancel")
+
+                    onClicked: deleteGroupPopup.close()
+                }
+
+                MenuButton {
+                    Layout.fillWidth: true
+
+                    text: qsTr("Delete")
+
+                    onClicked: {
+                        itemModel.removeFolder(
+                            deleteGroupPopup.groupName,
+                            deleteGroupNotesCheck.checked
+                        )
+
+                        deleteGroupPopup.close()
+                    }
+                }
+            }
+        }
+    }
 
     Popup {
         id: settingsPopup

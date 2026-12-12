@@ -100,6 +100,36 @@ bool ItemService::setFolder(std::int64_t id, const std::string& folder) {
     return repository_.update(*item);
 }
 
+bool ItemService::removeFolder(
+    const std::string& folder,
+    bool deleteNotes
+) {
+    if (folder.empty()) {
+        return false;
+    }
+
+    ItemQuery query;
+    query.folder = folder;
+
+    const auto items = repository_.list(query);
+
+    bool success = true;
+
+    for (const ClipItem& item : items) {
+        if (deleteNotes) {
+            if (!remove(item.id).removed) {
+                success = false;
+            }
+        } else {
+            if (!setFolder(item.id, "")) {
+                success = false;
+            }
+        }
+    }
+
+    return success;
+}
+
 std::optional<std::int64_t> ItemService::expiryFor(std::int64_t now) const {
     if (!policy_.unpinnedLifetimeSeconds.has_value()) {
         return std::nullopt;
