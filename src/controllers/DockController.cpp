@@ -157,6 +157,17 @@ DockController::DockController(DockSettings settings, QObject* parent)
     connect(&resizeTimer_, &QTimer::timeout,
         this, &DockController::updateResize);
 
+    
+    moveTimer_.setInterval(16);
+    moveTimer_.setTimerType(Qt::PreciseTimer);
+
+    connect(
+        &moveTimer_,
+        &QTimer::timeout,
+        this,
+        &DockController::updateMove
+    );
+
     connect(&expandTimer_, &QTimer::timeout, this, &DockController::onExpandTimer);
     connect(&collapseTimer_, &QTimer::timeout, this, &DockController::onCollapseTimer);
     connect(&relayoutTimer_, &QTimer::timeout, this, &DockController::refreshLayout);
@@ -253,30 +264,139 @@ void DockController::refreshLayout() {
 }
 
 void DockController::moveBy(qreal delta) {
-    if (!layout_ || qFuzzyIsNull(delta)) return;
+    if (!layout_ || qFuzzyIsNull(delta)) {
+        return;
+    }
+
     const QRect area = layout_->workArea;
-    const bool vertical = isVerticalEdge(layout_->edge);
-    const int start = vertical ? area.top() : area.left();
-    const int length = vertical ? layout_->expanded.height() : layout_->expanded.width();
-    const int extent = vertical ? area.height() : area.width();
+
+    const bool vertical =
+        isVerticalEdge(layout_->edge);
+
+    const int start = vertical
+        ? area.top()
+        : area.left();
+
+    const int length = vertical
+        ? layout_->expanded.height()
+        : layout_->expanded.width();
+
+    const int extent = vertical
+        ? area.height()
+        : area.width();
+
     const int free = std::max(0, extent - length);
-    const int origin = vertical ? layout_->expanded.top() : layout_->expanded.left();
-    const qreal accumulated = moveRemainder_ + delta;
-    const int pixelDelta = static_cast<int>(std::lround(accumulated));
+
+    const int origin = vertical
+        ? layout_->expanded.top()
+        : layout_->expanded.left();
+
+    const qreal accumulated =
+        moveRemainder_ + delta;
+
+    const int pixelDelta =
+        static_cast<int>(std::lround(accumulated));
+
     moveRemainder_ = accumulated - pixelDelta;
-    if (pixelDelta == 0) return;
-    const int offset = std::clamp(origin + pixelDelta - start, 0, free);
-    const double ratio = free == 0 ? 0.0 : static_cast<double>(offset) / free;
-    if (std::abs(settings_.positionRatio - ratio) < 1e-9) return;
-    settings_.positionRatio = ratio;
-    if (offset == 0 || offset == free) moveRemainder_ = 0.0;
-    refreshLayout();
+
+    if (pixelDelta == 0) {
+        return;
+    }
+
+    const int offset = std::clamp(
+        origin + pixelDelta - start,
+        0,
+        free
+    );
+
+    const int newOrigin = start + offset;
+    const int movement = newOrigin - origin;
+
+    if (offset == 0 || offset == free) {
+        moveRemainder_ = 0.0;
+    }
+
+    if (movement == 0) {
+        return;
+    }
+
+    settings_.positionRatio = free == 0
+        ? 0.0
+        : static_cast<double>(offset) / free;
+
+    if (vertical) {
+        layout_->expanded.translate(0, movement);
+    } else {
+        layout_->expanded.translate(movement, 0);
+    }
+
+    applyGeometry();
+
     emit positionChanged();
-    emit settingsChanged();
+
+    if (!moving_) {
+        emit settingsChanged();
+    }
 }
 
 void DockController::resetMoveRemainder() {
     moveRemainder_ = 0.0;
+}
+
+void DockController::beginMove() {
+    if (!layout_ || moving_ || resizing_) {
+        return;
+    }
+
+    moving_ = true;
+
+    moveRemainder_ = 0.0;
+
+    lastMoveCursorPosition_ = QCursor::pos();
+
+    expandTimer_.stop();
+    collapseTimer_.stop();
+
+    moveTimer_.start();
+}
+
+void DockController::updateMove() {
+    if (!moving_ || !layout_) {
+        return;
+    }
+
+    const QPoint currentPosition = QCursor::pos();
+
+    const QPoint delta =
+        currentPosition - lastMoveCursorPosition_;
+
+    lastMoveCursorPosition_ = currentPosition;
+
+    const bool vertical =
+        isVerticalEdge(layout_->edge);
+
+    const int offset = vertical
+        ? delta.y()
+        : delta.x();
+
+    moveBy(offset);
+}
+
+void DockController::endMove() {
+    if (!moving_) {
+        return;
+    }
+
+    updateMove();
+
+    moveTimer_.stop();
+
+    moving_ = false;
+    moveRemainder_ = 0.0;
+
+    emit settingsChanged();
+
+    updateTimers();
 }
 
 void DockController::resizeDepthBy(int delta) {
@@ -465,7 +585,7 @@ void DockController::collapse() {
 }
 
 void DockController::updateTimers() {
-    if (resizing_) {
+    if (resizing_ || moving_) {
     expandTimer_.stop();
     collapseTimer_.stop();
     return;

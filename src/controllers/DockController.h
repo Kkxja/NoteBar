@@ -90,6 +90,8 @@ public:
     void refreshLayout();
     Q_INVOKABLE void moveBy(qreal delta);
     Q_INVOKABLE void resetMoveRemainder();
+    Q_INVOKABLE void beginMove();
+    Q_INVOKABLE void endMove();
     Q_INVOKABLE void resizeDepthBy(int delta);
     Q_INVOKABLE void resizeLengthBy(int delta);
     Q_INVOKABLE void beginResize(bool depth);
@@ -128,6 +130,7 @@ private:
     void watchScreens();
     void connectScreen(QScreen* screen);
     void updateResize();
+    void updateMove();
 
     DockSettings settings_;
     LayoutSource layoutSource_;
@@ -156,6 +159,10 @@ private:
 
     bool resizing_ = false;
     bool resizingDepth_ = false;
+
+    QTimer moveTimer_;
+    QPoint lastMoveCursorPosition_;
+    bool moving_ = false;
 };
 
 } // namespace notebar

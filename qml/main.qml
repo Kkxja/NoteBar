@@ -141,25 +141,17 @@ ApplicationWindow {
 
                 Layout.fillWidth: true
 
-                property real lastDrag: 0
-
                 DragHandler {
                     target: null
 
                     enabled: dock.expanded && !dock.locked
 
                     onActiveChanged: {
-                        parent.lastDrag = 0
-                        dock.resetMoveRemainder()
-                    }
-
-                    onTranslationChanged: {
-                        const offset = dock.verticalEdge
-                                     ? translation.y
-                                     : translation.x
-
-                        dock.moveBy(offset - parent.lastDrag)
-                        parent.lastDrag = offset
+                        if (active) {
+                            dock.beginMove()
+                        } else {
+                            dock.endMove()
+                        }
                     }
                 }
             }
