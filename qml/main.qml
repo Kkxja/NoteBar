@@ -169,9 +169,13 @@ ApplicationWindow {
     }
 
     component DashedBackground: Item {
+        id: dashed
+
+        property real cornerRadius: 8
+
         Rectangle {
             anchors.fill: parent
-            radius: 11
+            radius: dashed.cornerRadius
             color: Theme.Theme.card
         }
 
@@ -189,17 +193,17 @@ ApplicationWindow {
                 dashPattern: [2, 2]
                 fillColor: "transparent"
 
-                startX: 11
+                startX: dashed.cornerRadius
                 startY: 0.75
 
                 PathLine {
-                    x: outline.width - 11
+                    x: outline.width - dashed.cornerRadius
                     y: 0.75
                 }
 
                 PathQuad {
                     x: outline.width - 0.75
-                    y: 11
+                    y: dashed.cornerRadius
                     controlX: outline.width - 0.75
                     controlY: 0.75
                 }
@@ -278,25 +282,17 @@ ApplicationWindow {
 
                 Layout.fillWidth: true
 
-                property real lastDrag: 0
-
                 DragHandler {
                     target: null
 
                     enabled: dock.expanded && !dock.locked
 
                     onActiveChanged: {
-                        parent.lastDrag = 0
-                        dock.resetMoveRemainder()
-                    }
-
-                    onTranslationChanged: {
-                        const offset = dock.verticalEdge
-                                     ? translation.y
-                                     : translation.x
-
-                        dock.moveBy(offset - parent.lastDrag)
-                        parent.lastDrag = offset
+                        if (active) {
+                            dock.beginMove()
+                        } else {
+                            dock.endMove()
+                        }
                     }
                 }
             }
@@ -450,7 +446,15 @@ ApplicationWindow {
                                    ? qsTr("Cancel")
                                    : qsTr("Add note")
 
-                    background: DashedBackground {}
+                    background: Rectangle {
+                        radius: 6
+                        color: Theme.Theme.card
+
+                        border.width: 1
+                        border.color: Theme.Theme.text
+
+                        antialiasing: true
+                    }
 
                     contentItem: Item {
                         Item {
@@ -1384,11 +1388,45 @@ ApplicationWindow {
 
             z: 50
 
-            width: dock.verticalEdge ? parent.width : 6
-            height: dock.verticalEdge ? 6 : parent.height
+            width: dock.verticalEdge ? parent.width : 10
+            height: dock.verticalEdge ? 10 : parent.height
 
             anchors.right: parent.right
             anchors.bottom: parent.bottom
+
+            Shape {
+                anchors.centerIn: parent
+
+                width: 10
+                height: 6
+
+                rotation: dock.verticalEdge ? 0 : -90
+
+                antialiasing: true
+
+                ShapePath {
+                    strokeColor: Theme.Theme.surface
+                    strokeWidth: 2.4
+
+                    fillColor: "transparent"
+
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+
+                    startX: 1.5
+                    startY: 1.5
+
+                    PathLine {
+                        x: 5
+                        y: 4.5
+                    }
+
+                    PathLine {
+                        x: 8.5
+                        y: 1.5
+                    }
+                }
+            }
 
             DragHandler {
                 target: null
@@ -1408,8 +1446,8 @@ ApplicationWindow {
 
             HoverHandler {
                 cursorShape: dock.verticalEdge
-                           ? Qt.SizeVerCursor
-                           : Qt.SizeHorCursor
+                        ? Qt.SizeVerCursor
+                        : Qt.SizeHorCursor
             }
         }
 
