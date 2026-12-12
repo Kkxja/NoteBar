@@ -20,39 +20,98 @@
 
 namespace notebar {
 std::optional<DockLayout> DockGeometry::compute(const DockInput& input) {
-    if (input.screen.isEmpty()) return std::nullopt;
-    QRect area = input.workArea.isEmpty() ? input.screen : input.workArea.intersected(input.screen);
-    if (area.isEmpty()) area = input.screen;
-    if (input.autoHide.top) area.setTop(area.top() + kAutoHideGapPx);
-    if (input.autoHide.bottom) area.setBottom(area.bottom() - kAutoHideGapPx);
-    if (input.edge == DockEdge::Right && input.autoHide.right) area.setRight(area.right() - kAutoHideGapPx);
-    if (input.edge == DockEdge::Left && input.autoHide.left) area.setLeft(area.left() + kAutoHideGapPx);
-    if (area.isEmpty()) return std::nullopt;
+    if (input.screen.isEmpty()) {
+        return std::nullopt;
+    }
+
+    QRect area = input.workArea.isEmpty()
+        ? input.screen
+        : input.workArea.intersected(input.screen);
+
+    if (area.isEmpty()) {
+        area = input.screen;
+    }
 
     const bool vertical = isVerticalEdge(input.edge);
-    const int cross = vertical ? area.width() : area.height();
-    const int along = vertical ? area.height() : area.width();
-    const int minDepth = std::max(1, (cross + 3) / 4);
-    const int maxDepth = std::max(minDepth, cross * 3 / 4);
-    const int depth = std::clamp(static_cast<int>(std::lround(
-        cross * std::clamp(input.depthRatio, 0.25, 0.75))), minDepth, maxDepth);
-    const int minLength = std::max(1, (along + 3) / 4);
-    const int length = std::clamp(static_cast<int>(std::lround(
-        along * std::clamp(input.lengthRatio, 0.25, 1.0))), minLength, along);
+
+    const int cross = vertical
+        ? area.width()
+        : area.height();
+
+    const int along = vertical
+        ? area.height()
+        : area.width();
+
+    const int depth = std::min(383, cross);
+
+    const int minLength = std::min(
+        along,
+        std::max(1, (along + 3) / 4)
+    );
+
+    const int length = std::clamp(
+        static_cast<int>(std::lround(
+            along * std::clamp(input.lengthRatio, 0.25, 1.0)
+        )),
+        minLength,
+        along
+    );
+
     const int freeAlong = along - length;
+
     const int offset = static_cast<int>(std::lround(
-        freeAlong * std::clamp(input.positionRatio, 0.0, 1.0)));
+        freeAlong * std::clamp(input.positionRatio, 0.0, 1.0)
+    ));
 
     DockLayout layout;
+
     layout.edge = input.edge;
     layout.workArea = area;
-    layout.stripWidth = std::clamp(input.stripWidth, 8, std::min(12, depth));
+
+    layout.stripWidth = std::clamp(
+        input.stripWidth,
+        1,
+        std::min(12, depth)
+    );
+
     switch (input.edge) {
-    case DockEdge::Left: layout.expanded = QRect(area.left(), area.top() + offset, depth, length); break;
-    case DockEdge::Right: layout.expanded = QRect(area.right() + 1 - depth, area.top() + offset, depth, length); break;
-    case DockEdge::Top: layout.expanded = QRect(area.left() + offset, area.top(), length, depth); break;
-    case DockEdge::Bottom: layout.expanded = QRect(area.left() + offset, area.bottom() + 1 - depth, length, depth); break;
+        case DockEdge::Left:
+            layout.expanded = QRect(
+                area.left(),
+                area.top() + offset,
+                depth,
+                length
+            );
+            break;
+
+        case DockEdge::Right:
+            layout.expanded = QRect(
+                area.right() + 1 - depth,
+                area.top() + offset,
+                depth,
+                length
+            );
+            break;
+
+        case DockEdge::Top:
+            layout.expanded = QRect(
+                area.left() + offset,
+                area.top(),
+                length,
+                depth
+            );
+            break;
+
+        case DockEdge::Bottom:
+            layout.expanded = QRect(
+                area.left() + offset,
+                area.bottom() + 1 - depth,
+                length,
+                depth
+            );
+            break;
     }
+
     return layout;
 }
 

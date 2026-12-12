@@ -28,30 +28,144 @@ QScreen* pickScreen(const QString& name) {
     return QGuiApplication::primaryScreen();
 }
 
-std::optional<DockLayout> systemLayout(const DockSettings& settings) {
+bool edgeAvailable(
+    const QRect& screen,
+    const QRect& workArea,
+    const AutoHideEdges& autoHide,
+    DockEdge edge
+) {
+    switch (edge) {
+        case DockEdge::Left:
+            return workArea.left() == screen.left()
+                && !autoHide.left;
+
+        case DockEdge::Right:
+            return workArea.right() == screen.right()
+                && !autoHide.right;
+
+        case DockEdge::Top:
+            return workArea.top() == screen.top()
+                && !autoHide.top;
+
+        case DockEdge::Bottom:
+            return workArea.bottom() == screen.bottom()
+                && !autoHide.bottom;
+    }
+
+    return false;
+}
+
+DockEdge nextEdge(DockEdge edge) {
+    switch (edge) {
+        case DockEdge::Right:
+            return DockEdge::Bottom;
+
+        case DockEdge::Bottom:
+            return DockEdge::Left;
+
+        case DockEdge::Left:
+            return DockEdge::Top;
+
+        case DockEdge::Top:
+            return DockEdge::Right;
+    }
+
+    return DockEdge::Right;
+}
+
+std::optional<DockEdge> availableEdge(
+    QScreen* screen,
+    DockEdge wanted
+) {
+    if (!screen) {
+        return std::nullopt;
+    }
+
+    const QRect geometry = screen->geometry();
+    const QRect workArea = screen->availableGeometry();
+
+    const AutoHideEdges autoHide =
+        queryAutoHideEdges(geometry.topLeft());
+
+    DockEdge edge = wanted;
+
+    for (int i = 0; i < 4; ++i) {
+        if (edgeAvailable(
+                geometry,
+                workArea,
+                autoHide,
+                edge)) {
+            return edge;
+        }
+
+        edge = nextEdge(edge);
+    }
+
+    return std::nullopt;
+}
+
+std::optional<DockLayout> systemLayout(
+    const DockSettings& settings
+) {
     QScreen* screen = pickScreen(settings.screenName);
-    if (screen == nullptr) {
+
+    if (!screen) {
         return std::nullopt;
     }
 
     QList<QRect> others;
+
     for (QScreen* other : QGuiApplication::screens()) {
         if (other != screen) {
             others.append(other->geometry());
         }
     }
 
+    const auto allowed = availableEdge(
+        screen,
+        settings.edge
+    );
+
+    if (!allowed) {
+        return std::nullopt;
+    }
+
     DockInput input;
+
     input.screen = screen->geometry();
     input.workArea = screen->availableGeometry();
-    input.edge = settings.avoidSharedEdge
-                     ? DockGeometry::chooseEdge(input.screen, others, settings.edge)
-                     : settings.edge;
+    input.autoHide = queryAutoHideEdges(
+        input.screen.topLeft()
+    );
+
+    input.edge = *allowed;
+
+    if (settings.avoidSharedEdge) {
+        DockEdge candidate = input.edge;
+
+        for (int i = 0; i < 4; ++i) {
+            if (edgeAvailable(
+                    input.screen,
+                    input.workArea,
+                    input.autoHide,
+                    candidate)
+                && !DockGeometry::isEdgeShared(
+                    input.screen,
+                    candidate,
+                    others)) {
+                input.edge = candidate;
+                break;
+            }
+
+            candidate = nextEdge(candidate);
+        }
+    }
+
     input.depthRatio = settings.depthRatio;
     input.lengthRatio = settings.lengthRatio;
     input.stripWidth = settings.stripWidth;
     input.positionRatio = settings.positionRatio;
-    input.autoHide = queryAutoHideEdges(input.screen.topLeft());
+
     return DockGeometry::compute(input);
 }
 
@@ -103,12 +217,24 @@ bool DockController::edgeIsBottom() const {
 }
 
 QString DockController::dockEdge() const {
-    switch (settings_.edge) {
-    case DockEdge::Left: return QStringLiteral("left");
-    case DockEdge::Right: return QStringLiteral("right");
-    case DockEdge::Top: return QStringLiteral("top");
-    case DockEdge::Bottom: return QStringLiteral("bottom");
+    const DockEdge edge = layout_
+        ? layout_->edge
+        : settings_.edge;
+
+    switch (edge) {
+        case DockEdge::Left:
+            return QStringLiteral("left");
+
+        case DockEdge::Right:
+            return QStringLiteral("right");
+
+        case DockEdge::Top:
+            return QStringLiteral("top");
+
+        case DockEdge::Bottom:
+            return QStringLiteral("bottom");
     }
+
     return QStringLiteral("right");
 }
 
@@ -142,12 +268,19 @@ void DockController::refreshLayout() {
     if (!layoutSource_) {
         return;
     }
-    std::optional<DockLayout> fresh = layoutSource_(settings_);
+
+    std::optional<DockLayout> fresh =
+        layoutSource_(settings_);
+
     if (!fresh.has_value()) {
         return;
     }
+
     layout_ = fresh;
+    settings_.edge = layout_->edge;
+
     applyGeometry();
+
     emit layoutChanged();
 }
 
@@ -260,14 +393,58 @@ void DockController::resizeLengthBy(int delta) {
 
 void DockController::setDockEdge(const QString& edge) {
     DockEdge value;
-    if (edge == QStringLiteral("left")) value = DockEdge::Left;
-    else if (edge == QStringLiteral("right")) value = DockEdge::Right;
-    else if (edge == QStringLiteral("top")) value = DockEdge::Top;
-    else if (edge == QStringLiteral("bottom")) value = DockEdge::Bottom;
-    else return;
-    if (settings_.edge == value) return;
+
+    if (edge == QStringLiteral("left")) {
+        value = DockEdge::Left;
+    } else if (edge == QStringLiteral("right")) {
+        value = DockEdge::Right;
+    } else if (edge == QStringLiteral("top")) {
+        value = DockEdge::Top;
+    } else if (edge == QStringLiteral("bottom")) {
+        value = DockEdge::Bottom;
+    } else {
+        return;
+    }
+
+    QScreen* screen = pickScreen(settings_.screenName);
+
+    const auto allowed = availableEdge(screen, value);
+
+    if (!allowed) {
+        return;
+    }
+
+    value = *allowed;
+
+    if (settings_.edge == value) {
+        return;
+    }
+
+    if (resizing_) {
+        endResize();
+    }
+
     settings_.edge = value;
+
+    if (!isVerticalEdge(value) && screen) {
+        const int screenWidth = screen->geometry().width();
+
+        const int availableWidth =
+            screen->availableGeometry().width();
+
+        if (availableWidth > 0) {
+            settings_.lengthRatio = std::clamp(
+                (screenWidth * 5.0 / 11.0) / availableWidth,
+                0.25,
+                1.0
+            );
+        }
+    }
+
+    lastRect_ = QRect();
+
     refreshLayout();
+
     emit settingsChanged();
 }
 

@@ -22,14 +22,18 @@ QtObject {
     readonly property int tabRadius: 13
     readonly property int filterRadius: 48
 
-    readonly property int panelWidth: 510
+    readonly property int panelWidth: 383
 
     readonly property int headerHeight: 56
     readonly property int tabHeight: 56
     readonly property int filterHeight: 40
     readonly property int searchHeight: 30
-    readonly property int addButtonSize: 40
+    readonly property int addButtonSize: 32
 
-    readonly property int contentHorizontalMargin: 32
-    readonly property int contentVerticalMargin: 10
+    readonly property int contentHorizontalMargin: 10
+    readonly property int contentVerticalMargin: 8
+
+    readonly property int sidebarWidth: 32
+    readonly property int sidebarSpacing: 8
+    readonly property int scrollBarWidth: 6
 }
