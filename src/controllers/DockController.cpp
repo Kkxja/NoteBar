@@ -11,6 +11,21 @@
 
 #include "platform/win/WindowStyle.h"
 
+#ifdef _WIN32
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include <windows.h>
+#include <shellapi.h>
+
+#endif
+
 namespace notebar {
 
 namespace {
@@ -28,31 +43,31 @@ QScreen* pickScreen(const QString& name) {
     return QGuiApplication::primaryScreen();
 }
 
-bool edgeAvailable(
-    const QRect& screen,
-    const QRect& workArea,
-    const AutoHideEdges& autoHide,
-    DockEdge edge
-) {
-    switch (edge) {
-        case DockEdge::Left:
-            return workArea.left() == screen.left()
-                && !autoHide.left;
+std::optional<DockEdge> taskbarEdge() {
+#ifdef _WIN32
+    APPBARDATA data{};
+    data.cbSize = sizeof(data);
 
-        case DockEdge::Right:
-            return workArea.right() == screen.right()
-                && !autoHide.right;
-
-        case DockEdge::Top:
-            return workArea.top() == screen.top()
-                && !autoHide.top;
-
-        case DockEdge::Bottom:
-            return workArea.bottom() == screen.bottom()
-                && !autoHide.bottom;
+    if (SHAppBarMessage(ABM_GETTASKBARPOS, &data) == 0) {
+        return std::nullopt;
     }
 
-    return false;
+    switch (data.uEdge) {
+        case ABE_LEFT:
+            return DockEdge::Left;
+
+        case ABE_RIGHT:
+            return DockEdge::Right;
+
+        case ABE_TOP:
+            return DockEdge::Top;
+
+        case ABE_BOTTOM:
+            return DockEdge::Bottom;
+    }
+#endif
+
+    return std::nullopt;
 }
 
 DockEdge nextEdge(DockEdge edge) {
@@ -81,27 +96,13 @@ std::optional<DockEdge> availableEdge(
         return std::nullopt;
     }
 
-    const QRect geometry = screen->geometry();
-    const QRect workArea = screen->availableGeometry();
+    const auto occupied = taskbarEdge();
 
-    const AutoHideEdges autoHide =
-        queryAutoHideEdges(geometry.topLeft());
-
-    DockEdge edge = wanted;
-
-    for (int i = 0; i < 4; ++i) {
-        if (edgeAvailable(
-                geometry,
-                workArea,
-                autoHide,
-                edge)) {
-            return edge;
-        }
-
-        edge = nextEdge(edge);
+    if (occupied && wanted == *occupied) {
+        return nextEdge(wanted);
     }
 
-    return std::nullopt;
+    return wanted;
 }
 
 std::optional<DockLayout> systemLayout(
@@ -111,14 +112,6 @@ std::optional<DockLayout> systemLayout(
 
     if (!screen) {
         return std::nullopt;
-    }
-
-    QList<QRect> others;
-
-    for (QScreen* other : QGuiApplication::screens()) {
-        if (other != screen) {
-            others.append(other->geometry());
-        }
     }
 
     const auto allowed = availableEdge(
@@ -134,32 +127,8 @@ std::optional<DockLayout> systemLayout(
 
     input.screen = screen->geometry();
     input.workArea = screen->availableGeometry();
-    input.autoHide = queryAutoHideEdges(
-        input.screen.topLeft()
-    );
 
     input.edge = *allowed;
-
-    if (settings.avoidSharedEdge) {
-        DockEdge candidate = input.edge;
-
-        for (int i = 0; i < 4; ++i) {
-            if (edgeAvailable(
-                    input.screen,
-                    input.workArea,
-                    input.autoHide,
-                    candidate)
-                && !DockGeometry::isEdgeShared(
-                    input.screen,
-                    candidate,
-                    others)) {
-                input.edge = candidate;
-                break;
-            }
-
-            candidate = nextEdge(candidate);
-        }
-    }
 
     input.depthRatio = settings.depthRatio;
     input.lengthRatio = settings.lengthRatio;
@@ -168,7 +137,6 @@ std::optional<DockLayout> systemLayout(
 
     return DockGeometry::compute(input);
 }
-
 } // namespace
 
 DockController::DockController(DockSettings settings, QObject* parent)
