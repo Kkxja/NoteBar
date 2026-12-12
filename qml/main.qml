@@ -15,6 +15,25 @@ ApplicationWindow {
     title: qsTr("NoteBar")
     color: "transparent"
 
+    property bool editingNote: false
+    property var editingId
+    property string editingKind: ""
+    property date editingDate
+    property bool editingPinned: false
+
+    function finishEditing(save) {
+        if (save && editField.text.trim().length > 0)
+            itemModel.editText(editingId, editField.text)
+        editingNote = false
+        editField.clear()
+    }
+
+    property bool groupMenuOpen: false
+    readonly property bool keepPanelOpen: groupMenuOpen || groupFilterCombo.popup.visible || authProfileCombo.popup.visible
+        || profilePopup.visible || settingsPopup.visible || transferPopup.visible
+        || exportDialog.visible || importDialog.visible
+    readonly property bool effectiveHover: panelHover.hovered || keepPanelOpen
+    onEffectiveHoverChanged: dock.setHovered(effectiveHover)
     onActiveChanged: dock.setActive(active)
 
     readonly property int dateWidth:
@@ -28,7 +47,125 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Esc"
+        enabled: !root.keepPanelOpen
         onActivated: dock.collapse()
+    }
+
+    component StyledCombo: ComboBox {
+        id: combo
+        implicitHeight: 30
+        font.pixelSize: 12
+        leftPadding: 10
+        rightPadding: 28
+        background: Rectangle {
+            radius: 9; color: Theme.Theme.card
+            border.color: Theme.Theme.divider
+        }
+        contentItem: Label {
+            text: combo.displayText; font: combo.font
+            color: Theme.Theme.text; elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+        indicator: Label {
+            x: combo.width - width - 10
+            y: (combo.height - height) / 2
+            text: "⌄"; color: Theme.Theme.text; font.pixelSize: 16
+        }
+        delegate: ItemDelegate {
+            id: option
+            required property int index
+            width: combo.width - 8
+            height: 28
+            highlighted: combo.highlightedIndex === index
+            contentItem: Label {
+                text: combo.textAt(option.index); color: Theme.Theme.text
+                font.pixelSize: 12; elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 6
+                color: option.highlighted || option.hovered ? Theme.Theme.card : Theme.Theme.surface
+            }
+        }
+        popup: Popup {
+            y: combo.height + 4
+            width: combo.width
+            padding: 4
+            implicitHeight: Math.min(contentItem.implicitHeight + 8, 180)
+            background: Rectangle {
+                radius: 9; color: Theme.Theme.surface
+                border.color: Theme.Theme.divider
+            }
+            contentItem: ListView {
+                clip: true
+                implicitHeight: contentHeight
+                model: combo.popup.visible ? combo.delegateModel : null
+                currentIndex: combo.highlightedIndex
+                ScrollIndicator.vertical: ScrollIndicator {}
+            }
+        }
+    }
+
+    component MenuButton: Button {
+        id: menuButton
+        focusPolicy: Qt.NoFocus
+        implicitHeight: 34
+        font.pixelSize: 14
+        background: Rectangle {
+            radius: 9
+            color: menuButton.down ? Theme.Theme.inactive : Theme.Theme.surface
+            border.color: Theme.Theme.divider
+        }
+        contentItem: Label {
+            text: menuButton.text; font: menuButton.font
+            color: Theme.Theme.text
+            opacity: menuButton.enabled ? 1 : 0.4
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    component StyledField: TextField {
+        id: field
+        implicitHeight: 34
+        font.pixelSize: 13
+        color: Theme.Theme.text
+        placeholderTextColor: Theme.Theme.muted
+        leftPadding: 10
+        rightPadding: 10
+        verticalAlignment: TextInput.AlignVCenter
+        background: Rectangle {
+            radius: 9
+            color: Theme.Theme.card
+            border.color: field.activeFocus ? Theme.Theme.text : Theme.Theme.divider
+        }
+    }
+
+    component StyledCheck: CheckBox {
+        id: check
+        font.pixelSize: 13
+        spacing: 8
+        padding: 4
+        indicator: Rectangle {
+            x: check.leftPadding
+            y: (check.height - height) / 2
+            width: 14; height: 14; radius: 3
+            color: check.checked ? Theme.Theme.inactive : Theme.Theme.surface
+            border.color: Theme.Theme.divider
+            Label {
+                anchors.centerIn: parent
+                text: check.checked ? "✓" : ""
+                color: Theme.Theme.text
+                font.pixelSize: 12
+            }
+        }
+        contentItem: Label {
+            leftPadding: check.indicator.width + check.spacing
+            text: check.text
+            font: check.font
+            color: Theme.Theme.text
+            verticalAlignment: Text.AlignVCenter
+        }
     }
 
     component DashedBackground: Item {
@@ -141,17 +278,25 @@ ApplicationWindow {
 
                 Layout.fillWidth: true
 
+                property real lastDrag: 0
+
                 DragHandler {
                     target: null
 
                     enabled: dock.expanded && !dock.locked
 
                     onActiveChanged: {
-                        if (active) {
-                            dock.beginMove()
-                        } else {
-                            dock.endMove()
-                        }
+                        parent.lastDrag = 0
+                        dock.resetMoveRemainder()
+                    }
+
+                    onTranslationChanged: {
+                        const offset = dock.verticalEdge
+                                     ? translation.y
+                                     : translation.x
+
+                        dock.moveBy(offset - parent.lastDrag)
+                        parent.lastDrag = offset
                     }
                 }
             }
@@ -286,6 +431,7 @@ ApplicationWindow {
 
                 Button {
                     id: addNoteButton
+                    enabled: !root.editingNote
 
                     focusPolicy: Qt.NoFocus
 
@@ -562,7 +708,8 @@ ApplicationWindow {
 
                 // Вибір групи
 
-                ComboBox {
+                StyledCombo {
+                    id: groupFilterCombo
                     Layout.fillWidth: true
                     Layout.bottomMargin: 8
 
@@ -582,11 +729,6 @@ ApplicationWindow {
                             index === 0 ? "" : currentText
                     }
 
-                    background: Rectangle {
-                        radius: 11
-                        color: Theme.Theme.card
-                        border.color: Theme.Theme.divider
-                    }
                 }
 
                 // Пошук та сортування
@@ -679,65 +821,6 @@ ApplicationWindow {
                     }
                 }
 
-                // Резервне копіювання
-
-                Pane {
-                    id: backupPanel
-                    Layout.rightMargin: Theme.Theme.sidebarWidth + Theme.Theme.sidebarSpacing
-
-                    visible: false
-
-                    Layout.fillWidth: true
-                    Layout.topMargin: 8
-
-                    background: Rectangle {
-                        radius: 11
-                        color: Theme.Theme.card
-                        border.color: Theme.Theme.divider
-                    }
-
-                    contentItem: ColumnLayout {
-                        Label {
-                            text: qsTr("Encrypted backup")
-                        }
-
-                        TextField {
-                            id: backupPassword
-
-                            Layout.fillWidth: true
-
-                            placeholderText:
-                                qsTr("Backup password")
-
-                            echoMode: TextInput.Password
-                        }
-
-                        RowLayout {
-                            Button {
-                                focusPolicy: Qt.NoFocus
-
-                                text: qsTr("Export")
-
-                                enabled:
-                                    backupPassword.text.length >= 8
-
-                                onClicked: exportDialog.open()
-                            }
-
-                            Button {
-                                focusPolicy: Qt.NoFocus
-
-                                text: qsTr("Import")
-
-                                enabled:
-                                    backupPassword.text.length >= 8
-
-                                onClicked: importDialog.open()
-                            }
-                        }
-                    }
-                }
-
                 // Створення нотатки
 
                 Pane {
@@ -748,6 +831,7 @@ ApplicationWindow {
 
                     Layout.fillWidth: true
                     Layout.topMargin: 8
+                    Layout.bottomMargin: 8
 
                     background: Rectangle {
                         radius: 11
@@ -766,12 +850,15 @@ ApplicationWindow {
                                 id: noteField
 
                                 placeholderText:
-                                    qsTr("Текст нотатки")
+                                    qsTr("Note text")
 
                                 wrapMode: TextArea.Wrap
                                 selectByMouse: true
 
-                                color: Theme.Theme.text
+                                color: Theme.Theme.muted
+                                placeholderTextColor: Theme.Theme.muted
+                                font.pixelSize: 12
+                                background: null
                             }
                         }
 
@@ -781,17 +868,47 @@ ApplicationWindow {
                             CheckBox {
                                 id: pinNew
 
-                                text: qsTr("Закріпити")
+                                text: qsTr("Pin")
+                                font.pixelSize: 11
+                                spacing: 6
+                                indicator: Rectangle {
+                                    x: pinNew.leftPadding
+                                    y: (pinNew.height - height) / 2
+                                    width: 12; height: 12; radius: 3
+                                    color: Theme.Theme.surface
+                                    border.color: Theme.Theme.divider
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: "✓"; font.pixelSize: 10
+                                        color: Theme.Theme.text
+                                        visible: pinNew.checked
+                                    }
+                                }
+                                contentItem: Label {
+                                    text: pinNew.text; font: pinNew.font
+                                    color: Theme.Theme.muted
+                                    leftPadding: pinNew.indicator.width + pinNew.spacing
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
 
                             Item {
                                 Layout.fillWidth: true
                             }
 
-                            Button {
-                                focusPolicy: Qt.NoFocus
-
-                                text: qsTr("Додати")
+                            MenuButton {
+                                id: addButton
+                                text: qsTr("Add")
+                                font.pixelSize: 11
+                                implicitHeight: 26
+                                implicitWidth: 54
+                                contentItem: Label {
+                                    text: addButton.text; font: addButton.font
+                                    color: Theme.Theme.muted
+                                    opacity: addButton.enabled ? 1 : 0.4
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
 
                                 enabled:
                                     noteField.text.trim().length > 0
@@ -824,6 +941,8 @@ ApplicationWindow {
 
                     ListView {
                         id: list
+                        visible: !root.editingNote
+                        interactive: !root.editingNote
 
                         anchors.fill: parent
 
@@ -841,8 +960,19 @@ ApplicationWindow {
                         model: itemModel
 
                         delegate: ItemCard {
+                            onGroupMenuChanged: function(open) { root.groupMenuOpen = open }
                             dateColumnWidth: root.dateWidth
                             width: list.width
+                            onEditRequested: function(noteId, noteText, noteKind, noteDate, notePinned) {
+                                root.editingId = noteId
+                                root.editingKind = noteKind
+                                root.editingDate = noteDate
+                                root.editingPinned = notePinned
+                                addPanel.visible = false
+                                editField.text = noteText
+                                root.editingNote = true
+                                editField.forceActiveFocus()
+                            }
                         }
 
                         // Повзунок належить списку,
@@ -850,6 +980,7 @@ ApplicationWindow {
 
                         ScrollBar.vertical: ScrollBar {
                             id: notesScrollBar
+                            visible: !root.editingNote
                             interactive: true
 
                             parent: sidebar
@@ -922,10 +1053,104 @@ ApplicationWindow {
                         }
                     }
 
+                    Pane {
+                        anchors.fill: parent
+                        visible: root.editingNote
+                        padding: 10
+                        background: DashedBackground {}
+                        contentItem: ColumnLayout {
+                            spacing: 8
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    text: root.editingKind
+                                    color: Theme.Theme.text
+                                    font.pixelSize: 12; font.bold: true
+                                }
+                                Label {
+                                    visible: root.editingPinned
+                                    text: qsTr("PINNED")
+                                    color: Theme.Theme.accent; font.pixelSize: 10
+                                }
+                                Item { Layout.fillWidth: true }
+                                Label {
+                                    text: Qt.formatDateTime(root.editingDate, "dd.MM.yy\nh:mm ap").toLowerCase()
+                                    color: Theme.Theme.muted; font.pixelSize: 11
+                                    Layout.preferredWidth: root.dateWidth
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+                            Flickable {
+                                id: editScroll
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                contentWidth: width
+                                contentHeight: editField.height
+                                boundsBehavior: Flickable.StopAtBounds
+                                TextArea.flickable: TextArea {
+                                    id: editField
+                                    wrapMode: TextEdit.Wrap
+                                    selectByMouse: true
+                                    font.pixelSize: 12
+                                    color: Theme.Theme.text
+                                    background: null
+                                }
+                                ScrollBar.vertical: ScrollBar {
+                                    id: editBar
+                                    parent: sidebar
+                                    visible: root.editingNote
+                                    x: Math.round((sidebar.width - width) / 2)
+                                    y: 0
+                                    width: Theme.Theme.scrollBarWidth
+                                    height: Math.max(0, sidebar.height - addNoteButton.height - Theme.Theme.sidebarSpacing)
+                                    padding: 0; z: 11
+                                    policy: ScrollBar.AlwaysOn
+                                    minimumSize: 0.08
+                                    background: Rectangle { radius: width / 2; color: Theme.Theme.inactive }
+                                    contentItem: Rectangle {
+                                        implicitWidth: Theme.Theme.scrollBarWidth
+                                        implicitHeight: 24
+                                        radius: width / 2
+                                        color: editBar.pressed ? Theme.Theme.accent : Theme.Theme.divider
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Repeater {
+                                    model: ["Cancel", "Save"]
+                                    Button {
+                                        id: editAction
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 24
+                                        focusPolicy: Qt.NoFocus
+                                        text: modelData
+                                        enabled: modelData === "Cancel" || editField.text.trim().length > 0
+                                        background: Rectangle {
+                                            radius: 5
+                                            color: editAction.down ? Theme.Theme.inactive : "transparent"
+                                        }
+                                        contentItem: Label {
+                                            text: editAction.text; font.pixelSize: 11
+                                            color: editAction.down ? "#807966" : Theme.Theme.muted
+                                            opacity: editAction.enabled ? 1 : 0.4
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        onClicked: root.finishEditing(modelData === "Save")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Фіксований градієнт
 
                     Rectangle {
                         id: topFade
+                        visible: !root.editingNote
 
                         anchors.top: notesArea.top
                         anchors.left: notesArea.left
@@ -988,7 +1213,8 @@ ApplicationWindow {
                             Text.AlignHCenter
                     }
 
-                    ComboBox {
+                    StyledCombo {
+                        id: authProfileCombo
                         Layout.fillWidth: true
 
                         model: auth.profiles
@@ -998,13 +1224,13 @@ ApplicationWindow {
                             usernameField.text = currentText
                     }
 
-                    TextField {
+                    StyledField {
                         id: usernameField
 
                         Layout.fillWidth: true
 
                         placeholderText:
-                            qsTr("Ім’я профілю")
+                            qsTr("Profile name")
 
                         text: auth.initialPasswordSetupRequired
                             ? "Default"
@@ -1017,9 +1243,11 @@ ApplicationWindow {
                         Layout.fillWidth: true
 
                         wrapMode: Text.Wrap
+                        color: Theme.Theme.text
+                        font.pixelSize: 12
 
                         text: qsTr(
-                            "Default — системний профіль для наявних нотаток."
+                            "Default is the system profile for existing notes."
                         )
                     }
 
@@ -1027,16 +1255,18 @@ ApplicationWindow {
                         Layout.fillWidth: true
 
                         wrapMode: Text.Wrap
+                        color: Theme.Theme.text
+                        font.pixelSize: 12
 
                         text: qsTr(
-                            "Пароль: щонайменше 8 символів, до 1024 байтів."
+                            "Password: at least 8 characters, up to 1024 bytes."
                         )
                     }
 
-                    CheckBox {
+                    StyledCheck {
                         Layout.fillWidth: true
 
-                        text: qsTr("Не виходити")
+                        text: qsTr("Stay signed in")
 
                         checked: auth.rememberSession
 
@@ -1044,7 +1274,7 @@ ApplicationWindow {
                             auth.rememberSession = checked
                     }
 
-                    TextField {
+                    StyledField {
                         id: passwordField
 
                         Layout.fillWidth: true
@@ -1053,8 +1283,8 @@ ApplicationWindow {
                             auth.passwordSetupRequiredFor(
                                 usernameField.text
                             )
-                            ? qsTr("Створіть пароль")
-                            : qsTr("Пароль")
+                            ? qsTr("Create password")
+                            : qsTr("Password")
 
                         echoMode: TextInput.Password
                         selectByMouse: true
@@ -1076,7 +1306,7 @@ ApplicationWindow {
                         }
                     }
 
-                    Button {
+                    MenuButton {
                         focusPolicy: Qt.NoFocus
 
                         Layout.fillWidth: true
@@ -1086,7 +1316,7 @@ ApplicationWindow {
                                 usernameField.text
                             )
 
-                        text: qsTr("Задати пароль і ввійти")
+                        text: qsTr("Set password and sign in")
 
                         onClicked: auth.setInitialPassword(
                             usernameField.text,
@@ -1094,7 +1324,7 @@ ApplicationWindow {
                         )
                     }
 
-                    Button {
+                    MenuButton {
                         focusPolicy: Qt.NoFocus
 
                         Layout.fillWidth: true
@@ -1104,7 +1334,7 @@ ApplicationWindow {
                                 usernameField.text
                             )
 
-                        text: qsTr("Увійти")
+                        text: qsTr("Sign in")
 
                         onClicked: auth.login(
                             usernameField.text,
@@ -1112,12 +1342,12 @@ ApplicationWindow {
                         )
                     }
 
-                    Button {
+                    MenuButton {
                         focusPolicy: Qt.NoFocus
 
                         Layout.fillWidth: true
 
-                        text: qsTr("Створити профіль")
+                        text: qsTr("Create profile")
 
                         enabled:
                             usernameField.text.trim().length > 0
@@ -1278,7 +1508,7 @@ ApplicationWindow {
         background: Rectangle {
             radius: 11
             color: Theme.Theme.card
-            border.color: Theme.Theme.border
+            border.color: Theme.Theme.divider
         }
 
         contentItem: ColumnLayout {
@@ -1290,6 +1520,7 @@ ApplicationWindow {
                 text: auth.currentUsername
 
                 font.bold: true
+                font.pixelSize: 16
 
                 color: Theme.Theme.text
 
@@ -1298,7 +1529,7 @@ ApplicationWindow {
                 padding: 8
             }
 
-            ToolButton {
+            MenuButton {
                 focusPolicy: Qt.NoFocus
 
                 Layout.fillWidth: true
@@ -1311,7 +1542,7 @@ ApplicationWindow {
                 }
             }
 
-            ToolButton {
+            MenuButton {
                 focusPolicy: Qt.NoFocus
 
                 Layout.fillWidth: true
@@ -1324,7 +1555,7 @@ ApplicationWindow {
                 }
             }
 
-            ToolButton {
+            MenuButton {
                 focusPolicy: Qt.NoFocus
 
                 Layout.fillWidth: true
@@ -1340,78 +1571,105 @@ ApplicationWindow {
 
     Popup {
         id: settingsPopup
-
         parent: Overlay.overlay
-
-        width: 230
-        padding: 10
-
+        anchors.centerIn: parent
+        width: Math.min(260, parent.width - 16)
+        padding: 12
         modal: true
         focus: true
-
-        closePolicy:
-            Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
-        onOpened: {
-            const point = profileButton.mapToItem(
-                parent, 0, profileButton.height
-            )
-
-            x = Math.max(
-                8,
-                Math.min(point.x, parent.width - width - 8)
-            )
-
-            y = Math.max(
-                8,
-                Math.min(point.y, parent.height - height - 8)
-            )
-        }
-
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
-            radius: 11
-            color: Theme.Theme.card
-            border.color: Theme.Theme.border
+            radius: 11; color: Theme.Theme.card
+            border.color: Theme.Theme.divider
         }
-
         contentItem: ColumnLayout {
+            spacing: 8
             Label {
                 text: qsTr("Settings")
-
-                font.bold: true
-
+                font.pixelSize: 16; font.bold: true
                 color: Theme.Theme.text
             }
-
-            CheckBox {
-                text: qsTr("Stay signed in")
-
-                checked: auth.rememberSession
-
-                onToggled:
-                    auth.rememberSession = checked
-            }
-
-            CheckBox {
-                text: qsTr("Pinned notes only")
-
-                checked: itemModel.pinnedOnly
-
-                onToggled:
-                    itemModel.pinnedOnly = checked
-            }
-
-            ToolButton {
-                focusPolicy: Qt.NoFocus
-
+            StyledCheck {
                 Layout.fillWidth: true
-
-                text: qsTr("Backup")
-
+                text: qsTr("Stay signed in")
+                checked: auth.rememberSession
+                onToggled: auth.rememberSession = checked
+            }
+            StyledCheck {
+                Layout.fillWidth: true
+                text: qsTr("Pinned notes only")
+                checked: itemModel.pinnedOnly
+                onToggled: itemModel.pinnedOnly = checked
+            }
+            MenuButton {
+                Layout.fillWidth: true
+                text: qsTr("Export / Import")
                 onClicked: {
+                    transferPopup.open()
                     settingsPopup.close()
-                    backupPanel.visible = !backupPanel.visible
                 }
+            }
+            MenuButton {
+                Layout.fillWidth: true
+                text: qsTr("Close")
+                onClicked: settingsPopup.close()
+            }
+        }
+    }
+
+    Popup {
+        id: transferPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(280, parent.width - 16)
+        padding: 12
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        onClosed: backupPassword.clear()
+        background: Rectangle {
+            radius: 11; color: Theme.Theme.card
+            border.color: Theme.Theme.divider
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Export / Import")
+                font.pixelSize: 16; font.bold: true
+                color: Theme.Theme.text
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Encrypted backup (.nbex). Enter a password of at least 8 characters.")
+                color: Theme.Theme.text
+                font.pixelSize: 12
+            }
+            StyledField {
+                id: backupPassword
+                Layout.fillWidth: true
+                placeholderText: qsTr("Backup password")
+                echoMode: TextInput.Password
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                MenuButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Export")
+                    enabled: backupPassword.text.length >= 8
+                    onClicked: exportDialog.open()
+                }
+                MenuButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Import")
+                    enabled: backupPassword.text.length >= 8
+                    onClicked: importDialog.open()
+                }
+            }
+            MenuButton {
+                Layout.fillWidth: true
+                text: qsTr("Close")
+                onClicked: transferPopup.close()
             }
         }
     }
@@ -1478,8 +1736,7 @@ ApplicationWindow {
         anchors.fill: parent
 
         HoverHandler {
-            onHoveredChanged:
-                dock.setHovered(hovered)
+            id: panelHover
         }
     }
 
@@ -1499,6 +1756,7 @@ ApplicationWindow {
         }
 
         function onAuthenticatedChanged() {
+            if (!auth.authenticated && root.editingNote) root.finishEditing(false)
             authErrorLabel.text = ""
             passwordField.clear()
         }

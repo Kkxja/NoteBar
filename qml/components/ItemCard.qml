@@ -33,17 +33,89 @@ Frame {
         : qsTr("Title")
 
     property bool expanded: false
-    property bool editing: false
     property bool confirmingDelete: false
 
     property var folderOptions:
         [qsTr("No group")].concat(itemModel.folderNames)
 
-    function startEditing() {
-        editor.text = card.content
-        card.expanded = true
-        card.editing = true
-        editor.forceActiveFocus()
+    signal groupMenuChanged(bool open)
+    Component.onDestruction: { if (folderPopup.visible) card.groupMenuChanged(false) }
+
+    signal editRequested(var noteId, string noteText, string noteKind, date noteDate, bool notePinned)
+
+    component StyledCombo: ComboBox {
+        id: combo
+        implicitHeight: 30
+        font.pixelSize: 12
+        leftPadding: 10
+        rightPadding: 28
+        background: Rectangle {
+            radius: 9; color: Theme.Theme.card
+            border.color: Theme.Theme.divider
+        }
+        contentItem: Label {
+            text: combo.displayText; font: combo.font
+            color: Theme.Theme.text; elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+        indicator: Label {
+            x: combo.width - width - 10
+            y: (combo.height - height) / 2
+            text: "⌄"; color: Theme.Theme.text; font.pixelSize: 16
+        }
+        delegate: ItemDelegate {
+            id: option
+            required property int index
+            required property string modelData
+            width: combo.width - 8
+            height: 28
+            highlighted: combo.highlightedIndex === index
+            contentItem: Label {
+                text: option.modelData; color: Theme.Theme.text
+                font.pixelSize: 12; elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 6
+                color: option.highlighted || option.hovered ? Theme.Theme.card : Theme.Theme.surface
+            }
+        }
+        popup: Popup {
+            y: combo.height + 4
+            width: combo.width
+            padding: 4
+            implicitHeight: Math.min(contentItem.implicitHeight + 8, 180)
+            background: Rectangle {
+                radius: 9; color: Theme.Theme.surface
+                border.color: Theme.Theme.divider
+            }
+            contentItem: ListView {
+                clip: true
+                implicitHeight: contentHeight
+                model: combo.popup.visible ? combo.delegateModel : null
+                currentIndex: combo.highlightedIndex
+                ScrollIndicator.vertical: ScrollIndicator {}
+            }
+        }
+    }
+
+    component MenuButton: Button {
+        id: menuButton
+        focusPolicy: Qt.NoFocus
+        implicitHeight: 34
+        font.pixelSize: 14
+        background: Rectangle {
+            radius: 9
+            color: menuButton.down ? Theme.Theme.inactive : Theme.Theme.surface
+            border.color: Theme.Theme.divider
+        }
+        contentItem: Label {
+            text: menuButton.text; font: menuButton.font
+            color: Theme.Theme.text
+            opacity: menuButton.enabled ? 1 : 0.4
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
     }
 
     padding: 10
@@ -131,7 +203,8 @@ Frame {
         id: actionButton
 
         Layout.fillWidth: true
-        Layout.preferredWidth: 1
+        Layout.preferredWidth: contentItem.implicitWidth + 4
+        Layout.minimumWidth: contentItem.implicitWidth + 4
 
         Layout.preferredHeight: 24
         Layout.minimumHeight: 24
@@ -198,7 +271,7 @@ Frame {
                 spacing: 6
 
                 TapHandler {
-                    enabled: !card.editing
+                    enabled: true
 
                     onTapped: card.expanded = !card.expanded
                 }
@@ -228,7 +301,7 @@ Frame {
                 }
 
                 Label {
-                    visible: !card.isImage && !card.editing
+                    visible: !card.isImage
 
                     Layout.fillWidth: true
 
@@ -256,55 +329,7 @@ Frame {
                     expanded: card.expanded
                 }
 
-                ColumnLayout {
-                    visible: card.editing
 
-                    Layout.fillWidth: true
-
-                    spacing: 6
-
-                    ScrollView {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 140
-
-                        TextArea {
-                            id: editor
-
-                            wrapMode: TextArea.Wrap
-                            selectByMouse: true
-                            color: Theme.Theme.text
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Item {
-                            Layout.fillWidth: true
-                        }
-
-                        Button {
-                            text: qsTr("Скасувати")
-
-                            onClicked: card.editing = false
-                        }
-
-                        Button {
-                            text: qsTr("Зберегти")
-
-                            enabled: editor.text.trim().length > 0
-
-                            onClicked: {
-                                itemModel.editText(
-                                    card.itemId,
-                                    editor.text
-                                )
-
-                                card.editing = false
-                            }
-                        }
-                    }
-                }
             }
 
             Label {
@@ -360,16 +385,16 @@ Frame {
             ActionButton {
                 text: qsTr("Edit")
 
-                enabled: !card.isImage && !card.editing
+                enabled: !card.isImage
 
-                onClicked: card.startEditing()
+                onClicked: card.editRequested(card.itemId, card.content, card.kindLabel, card.createdAt, card.pinned)
             }
 
             Separator {}
 
             ActionButton {
                 text: card.confirmingDelete
-                    ? qsTr("Confirm?")
+                    ? qsTr("Confirm")
                     : qsTr("Delete")
 
                 onClicked: {
@@ -403,7 +428,11 @@ Frame {
 
         parent: Overlay.overlay
 
-        width: 250
+        anchors.centerIn: parent
+
+        width: Math.min(250, parent.width - 16)
+
+        margins: 8
         padding: 12
 
         modal: true
@@ -417,14 +446,8 @@ Frame {
             border.color: Theme.Theme.divider
         }
 
-        onOpened: {
-            const point = folderButton.mapToItem(
-                parent, 0, folderButton.height
-            )
-
-            x = Math.max(8, Math.min(point.x, parent.width - width - 8))
-            y = Math.max(8, Math.min(point.y, parent.height - height - 8))
-        }
+        onVisibleChanged: card.groupMenuChanged(visible)
+        onClosed: { newFolderRow.visible = false; newFolderField.clear() }
 
         contentItem: ColumnLayout {
             spacing: 8
@@ -435,7 +458,7 @@ Frame {
                 color: Theme.Theme.text
             }
 
-            ComboBox {
+            StyledCombo {
                 Layout.fillWidth: true
 
                 model: card.folderOptions
@@ -457,8 +480,9 @@ Frame {
             RowLayout {
                 Layout.fillWidth: true
 
-                ToolButton {
-                    text: "+"
+                MenuButton {
+                    Layout.fillWidth: true
+                    text: qsTr("+ New group")
 
                     Accessible.name: qsTr("Create group")
 
@@ -468,9 +492,6 @@ Frame {
                     }
                 }
 
-                Label {
-                    text: qsTr("New group")
-                }
             }
 
             RowLayout {
@@ -486,6 +507,13 @@ Frame {
                     Layout.fillWidth: true
 
                     placeholderText: qsTr("Group name")
+                    color: Theme.Theme.text
+                    placeholderTextColor: Theme.Theme.muted
+                    font.pixelSize: 12
+                    background: Rectangle {
+                        radius: 9; color: Theme.Theme.surface
+                        border.color: Theme.Theme.divider
+                    }
 
                     onAccepted: {
                         if (text.trim().length > 0) {
@@ -499,7 +527,7 @@ Frame {
                     }
                 }
 
-                Button {
+                MenuButton {
                     text: qsTr("Create")
 
                     enabled: newFolderField.text.trim().length > 0

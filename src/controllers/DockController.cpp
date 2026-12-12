@@ -600,7 +600,7 @@ void DockController::updateTimers() {
     }
 
     expandTimer_.stop();
-    if (isOpen() && !active_ && !locked_) {
+    if (isOpen() && !locked_) {
         if (!collapseTimer_.isActive()) {
             collapseTimer_.start();
         }
@@ -616,7 +616,7 @@ void DockController::onExpandTimer() {
 }
 
 void DockController::onCollapseTimer() {
-    if (!hovered_ && !active_ && !locked_ && isOpen()) {
+    if (!hovered_ && !locked_ && !moving_ && !resizing_ && isOpen()) {
         startSlide(0.0, State::SlidingIn);
     }
 }
