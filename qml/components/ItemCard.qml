@@ -36,7 +36,7 @@ Frame {
     }
 
     x: 8
-    width: ListView.view ? ListView.view.width - 28 : 300
+    width: ListView.view ? ListView.view.width - 24 : 300
     padding: 10
 
     background: Item {
@@ -75,7 +75,7 @@ Frame {
         onTriggered: card.confirmingDelete = false
     }
 
-    property var folderOptions: [qsTr("\u0411\u0435\u0437\u0020\u043f\u0430\u043f\u043a\u0438")].concat(itemModel.folderNames)
+    property var folderOptions: [qsTr("No group")].concat(itemModel.folderNames)
 
     Popup {
         id: folderPopup
@@ -94,7 +94,7 @@ Frame {
         contentItem: ColumnLayout {
             spacing: 8
             Label {
-                text: qsTr("\u041f\u0435\u0440\u0435\u043c\u0456\u0441\u0442\u0438\u0442\u0438\u0020\u0434\u043e\u0020\u043f\u0430\u043f\u043a\u0438")
+                text: qsTr("Move to group")
                 font.bold: true
             }
             ComboBox {
@@ -117,7 +117,7 @@ Frame {
                         newFolderField.forceActiveFocus()
                     }
                 }
-                Label { text: qsTr("\u041d\u043e\u0432\u0430\u0020\u043f\u0430\u043f\u043a\u0430") }
+                Label { text: qsTr("New group") }
             }
             RowLayout {
                 id: newFolderRow
@@ -126,12 +126,12 @@ Frame {
                 TextField {
                     id: newFolderField
                     Layout.fillWidth: true
-                    placeholderText: qsTr("\u041d\u0430\u0437\u0432\u0430\u0020\u043f\u0430\u043f\u043a\u0438")
+                    placeholderText: qsTr("Group name")
                     onAccepted: createFolderButton.clicked()
                 }
                 Button {
                     id: createFolderButton
-                    text: qsTr("\u0421\u0442\u0432\u043e\u0440\u0438\u0442\u0438")
+                    text: qsTr("Create")
                     enabled: newFolderField.text.trim().length > 0
                     onClicked: {
                         itemModel.setFolder(card.itemId, newFolderField.text.trim())
@@ -176,10 +176,13 @@ Frame {
                     Layout.fillWidth: true
                 }
                 Label {
-                    text: Qt.formatDateTime(card.createdAt, "dd.MM.yyyy HH:mm")
-                    opacity: 1
+                    text: Qt.formatDateTime(card.createdAt, "dd.MM.yy") + "\n" + Qt.formatDateTime(card.createdAt, "h:mm ap").toLowerCase()
                     color: Theme.Theme.muted
                     font.pixelSize: 10
+                    Layout.preferredWidth: 58
+                    Layout.minimumWidth: 58
+                    Layout.maximumWidth: 58
+                    horizontalAlignment: Text.AlignRight
                 }
             }
 
@@ -193,6 +196,7 @@ Frame {
                 elide: Text.ElideRight
                 text: card.expanded ? card.shownContent : card.preview
                 color: card.kind === "url" ? Theme.Theme.accent : Theme.Theme.text
+                Layout.rightMargin: 42
             }
 
             ImageThumb {
@@ -271,15 +275,6 @@ Frame {
                 onClicked: card.startEditing()
             }
             ToolButton {
-                id: folderButton
-                text: "\uD83D\uDCC1"
-                Accessible.name: card.folderName.length ? qsTr("Group: %1").arg(card.folderName) : qsTr("Move to group")
-                font.pixelSize: 15
-                padding: 3
-                palette.buttonText: Theme.Theme.accent
-                onClicked: folderPopup.open()
-            }
-            ToolButton {
                 text: card.confirmingDelete ? qsTr("Confirm?") : qsTr("Delete")
                 font.pixelSize: 11
                 padding: 3
@@ -292,6 +287,15 @@ Frame {
                         confirmTimer.restart()
                     }
                 }
+            }
+            ToolButton {
+                id: folderButton
+                text: qsTr("Group")
+                Accessible.name: card.folderName.length ? qsTr("Group: %1").arg(card.folderName) : qsTr("Move to group")
+                font.pixelSize: 11
+                padding: 3
+                palette.buttonText: Theme.Theme.accent
+                onClicked: folderPopup.open()
             }
         }
     }

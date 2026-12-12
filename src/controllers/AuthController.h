@@ -13,6 +13,7 @@ class AuthController : public QObject {
     Q_PROPERTY(bool rememberSession READ rememberSession WRITE setRememberSession NOTIFY rememberSessionChanged)
     Q_PROPERTY(bool initialPasswordSetupRequired READ initialPasswordSetupRequired NOTIFY profilesChanged)
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QString currentUsername READ currentUsername NOTIFY authenticatedChanged)
 
 public:
     explicit AuthController(AuthService& service, QObject* parent = nullptr);
@@ -20,6 +21,7 @@ public:
     bool authenticated() const noexcept { return authenticated_; }
     bool rememberSession() const noexcept { return rememberSession_; }
     qlonglong currentProfileId() const noexcept { return currentProfileId_; }
+    QString currentUsername() const;
     void setRememberSession(bool remember);
     bool initialPasswordSetupRequired() const;
     Q_INVOKABLE bool passwordSetupRequiredFor(const QString& username) const;

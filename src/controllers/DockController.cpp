@@ -1,5 +1,6 @@
 #include "controllers/DockController.h"
 
+#include <QCursor>
 #include <QEasingCurve>
 #include <QGuiApplication>
 #include <QScreen>
@@ -68,6 +69,12 @@ DockController::DockController(DockSettings settings, QObject* parent)
     relayoutTimer_.setSingleShot(true);
     relayoutTimer_.setInterval(kRelayoutDebounceMs);
 
+    resizeTimer_.setInterval(16);
+    resizeTimer_.setTimerType(Qt::PreciseTimer);
+
+    connect(&resizeTimer_, &QTimer::timeout,
+        this, &DockController::updateResize);
+
     connect(&expandTimer_, &QTimer::timeout, this, &DockController::onExpandTimer);
     connect(&collapseTimer_, &QTimer::timeout, this, &DockController::onCollapseTimer);
     connect(&relayoutTimer_, &QTimer::timeout, this, &DockController::refreshLayout);
@@ -113,10 +120,17 @@ void DockController::attachWindow(QWindow* window) {
 
     WindowStyle::applyDockStyle(window);
     rectSink_ = [guard = QPointer<QWindow>(window)](const QRect& rect) {
-        if (guard) {
-            guard->setGeometry(rect);
-        }
+    if (!guard) {
+        return;
+    }
+
+    if (guard->size() == rect.size()) {
+        guard->setPosition(rect.topLeft());
+    } else {
+        guard->setGeometry(rect);
+    }
     };
+
     watchScreens();
     refreshLayout();
 
@@ -133,7 +147,6 @@ void DockController::refreshLayout() {
         return;
     }
     layout_ = fresh;
-    lastRect_ = QRect();
     applyGeometry();
     emit layoutChanged();
 }
@@ -166,19 +179,60 @@ void DockController::resetMoveRemainder() {
 }
 
 void DockController::resizeDepthBy(int delta) {
-    if (!layout_ || delta == 0) return;
-    const QRect area = layout_->workArea;
+    static_cast<void>(delta);
+}
+
+void DockController::beginResize(bool depth) {
+    if (!layout_ || resizing_) {
+        return;
+    }
+
+    resizing_ = true;
+    resizingDepth_ = depth;
+
+    lastCursorPosition_ = QCursor::pos();
+
+    collapseTimer_.stop();
+    resizeTimer_.start();
+}
+
+void DockController::updateResize() {
+    if (!resizing_ || !layout_) {
+        return;
+    }
+
+    const QPoint currentPosition = QCursor::pos();
+    const QPoint delta = currentPosition - lastCursorPosition_;
+
+    lastCursorPosition_ = currentPosition;
+
     const bool vertical = isVerticalEdge(layout_->edge);
-    const int extent = vertical ? area.width() : area.height();
-    const int current = vertical ? layout_->expanded.width() : layout_->expanded.height();
-    const int minimum = std::max(1, (extent + 3) / 4);
-    const int maximum = std::max(minimum, extent * 3 / 4);
-    const int size = static_cast<int>(std::clamp<long long>(static_cast<long long>(current) + delta, minimum, maximum));
-    if (size == current) return;
-    settings_.depthRatio = static_cast<double>(size) / extent;
-    refreshLayout();
-    emit panelHeightChanged();
+
+    if (resizingDepth_) {
+        const int offset = vertical ? delta.x() : delta.y();
+        const int direction =
+            (edgeIsRight() || edgeIsBottom()) ? -1 : 1;
+
+        resizeDepthBy(offset * direction);
+    } else {
+        const int offset = vertical ? delta.y() : delta.x();
+
+        resizeLengthBy(offset);
+    }
+}
+
+void DockController::endResize() {
+    if (!resizing_) {
+        return;
+    }
+
+    updateResize();
+
+    resizeTimer_.stop();
+    resizing_ = false;
+
     emit settingsChanged();
+    updateTimers();
 }
 
 void DockController::resizeLengthBy(int delta) {
@@ -198,7 +252,10 @@ void DockController::resizeLengthBy(int delta) {
     settings_.positionRatio = freeLength == 0 ? 0.0 : static_cast<double>(offset) / freeLength;
     refreshLayout();
     emit positionChanged();
+
+    if (!resizing_) {
     emit settingsChanged();
+    }
 }
 
 void DockController::setDockEdge(const QString& edge) {
@@ -263,6 +320,12 @@ void DockController::collapse() {
 }
 
 void DockController::updateTimers() {
+    if (resizing_) {
+    expandTimer_.stop();
+    collapseTimer_.stop();
+    return;
+    }
+
     if (hovered_) {
         collapseTimer_.stop();
         if (!isOpen() && !suppressExpand_ && !expandTimer_.isActive()) {
@@ -306,7 +369,7 @@ void DockController::startSlide(qreal target, State during) {
     }
 
     animation_.setDuration(std::max(1, static_cast<int>(settings_.slideDurationMs * distance)));
-    animation_.setEasingCurve(target > start ? QEasingCurve::OutCubic : QEasingCurve::InCubic);
+    animation_.setEasingCurve(target > start ? QEasingCurve::OutQuart : QEasingCurve::InQuart);
     animation_.setStartValue(start);
     animation_.setEndValue(target);
 

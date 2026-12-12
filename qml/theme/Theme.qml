@@ -1,14 +1,35 @@
 pragma Singleton
+
 import QtQuick
 
 QtObject {
-    readonly property color window: "#009bb1"
-    readonly property color surface: "#fff3c4"
-    readonly property color card: "#fffaf0"
-    readonly property color accent: "#009bb1"
+    readonly property color window: "#0097b2"
+    readonly property color surface: "#fff3c2"
+    readonly property color card: "#fff9eb"
+
+    readonly property color accent: "#0097b2"
     readonly property color accentLight: "#d7eef0"
-    readonly property color text: "#3d2b12"
-    readonly property color muted: "#9b9b9b"
-    readonly property color border: "#9a9078"
-    readonly property color divider: "#ddd5b9"
+
+    readonly property color text: "#3d2500"
+    readonly property color muted: "#a6a6a6"
+
+    readonly property color border: "#3d2500"
+    readonly property color divider: "#c1baa2"
+    readonly property color inactive: "#e1d9bb"
+
+    readonly property int windowRadius: 11
+    readonly property int surfaceRadius: 11
+    readonly property int tabRadius: 13
+    readonly property int filterRadius: 48
+
+    readonly property int panelWidth: 510
+
+    readonly property int headerHeight: 56
+    readonly property int tabHeight: 56
+    readonly property int filterHeight: 40
+    readonly property int searchHeight: 30
+    readonly property int addButtonSize: 40
+
+    readonly property int contentHorizontalMargin: 32
+    readonly property int contentVerticalMargin: 10
 }

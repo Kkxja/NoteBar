@@ -108,6 +108,7 @@ std::optional<qlonglong> unprotectProfileId(const QByteArray& protectedData) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+
     QGuiApplication app(argc, argv);
     // Організацію не задаємо навмисно: шляхи даних будує AppPaths.
     QGuiApplication::setApplicationName(QStringLiteral("NoteBar"));

@@ -58,17 +58,37 @@ std::optional<DockLayout> DockGeometry::compute(const DockInput& input) {
 
 QRect DockGeometry::rectAt(const DockLayout& layout, double progress) {
     const double p = std::clamp(progress, 0.0, 1.0);
+
     const bool vertical = isVerticalEdge(layout.edge);
-    const int full = vertical ? layout.expanded.width() : layout.expanded.height();
-    const int size = layout.stripWidth + static_cast<int>(std::lround((full - layout.stripWidth) * p));
+
+    const int full = vertical
+        ? layout.expanded.width()
+        : layout.expanded.height();
+
+    const int offset = static_cast<int>(
+        std::lround((full - layout.stripWidth) * (1.0 - p))
+    );
+
     QRect rect = layout.expanded;
-    if (vertical) {
-        rect.setWidth(size);
-        if (layout.edge == DockEdge::Right) rect.moveRight(layout.expanded.right());
-    } else {
-        rect.setHeight(size);
-        if (layout.edge == DockEdge::Bottom) rect.moveBottom(layout.expanded.bottom());
+
+    switch (layout.edge) {
+        case DockEdge::Left:
+            rect.translate(-offset, 0);
+            break;
+
+        case DockEdge::Right:
+            rect.translate(offset, 0);
+            break;
+
+        case DockEdge::Top:
+            rect.translate(0, -offset);
+            break;
+
+        case DockEdge::Bottom:
+            rect.translate(0, offset);
+            break;
     }
+
     return rect;
 }
 

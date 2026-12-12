@@ -74,6 +74,7 @@ void TestAuthService::resumesOnlyProfilesWithConfiguredPasswords() {
     QVERIFY(controller.resumeSession(profileId));
     QVERIFY(controller.authenticated());
     QCOMPARE(controller.currentProfileId(), profileId);
+    QCOMPARE(controller.currentUsername(), QStringLiteral("Personal"));
     QVERIFY(controller.rememberSession() == false);
     controller.setRememberSession(true);
     QVERIFY(controller.rememberSession());

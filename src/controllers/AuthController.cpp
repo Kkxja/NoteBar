@@ -11,6 +11,16 @@ void AuthController::setRememberSession(bool remember) {
     emit rememberSessionChanged();
 }
 
+QString AuthController::currentUsername() const {
+    for (const UserProfile& profile : service_.profiles()) {
+        if (profile.id == currentProfileId_) {
+            return QString::fromUtf8(profile.username.data(),
+                                     static_cast<qsizetype>(profile.username.size()));
+        }
+    }
+    return {};
+}
+
 bool AuthController::initialPasswordSetupRequired() const {
     for (const UserProfile& profile : service_.profiles()) {
         if (profile.passwordSetupRequired) {

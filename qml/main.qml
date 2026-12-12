@@ -30,6 +30,7 @@ ApplicationWindow {
 
         anchors.fill: parent
         visible: dock.progress > 0
+        clip: true
 
         Rectangle {
             anchors.fill: parent
@@ -51,7 +52,7 @@ ApplicationWindow {
 
             ToolBar {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 56
                 padding: 4
                 background: Rectangle {
                     color: Theme.Theme.window
@@ -60,15 +61,14 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 14
+                    anchors.leftMargin: 28
                     anchors.rightMargin: 8
                     spacing: 6
-
                     Label {
                         text: qsTr("NoteBar")
                         font.pixelSize: 20
-                        color: Theme.Theme.surface
                         font.bold: true
+                        color: Theme.Theme.surface
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                         property real lastDrag: 0
@@ -87,59 +87,41 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
-                        text: addPanel.visible ? "\u00d7" : "+"
-                        Accessible.name: addPanel.visible ? qsTr("Close") : qsTr("New note")
-                        font.pixelSize: 24
-                        font.bold: true
-                        palette.buttonText: Theme.Theme.accent
+                        id: dockLocationButton
+                        width: 40
+                        height: 40
+                        padding: 0
+                        Accessible.name: qsTr("Change dock edge")
                         background: Rectangle { radius: 8; color: Theme.Theme.surface }
+                        contentItem: IconArt { icon: "dock"; dockEdge: dock.dockEdge }
                         onClicked: {
-                            addPanel.visible = !addPanel.visible
-                            if (addPanel.visible) {
-                                noteField.forceActiveFocus()
-                            }
+                            const edges = ["top", "right", "bottom", "left"]
+                            const index = edges.indexOf(dock.dockEdge)
+                            dock.setDockEdge(edges[(index + 1) % edges.length])
                         }
                     }
-                    // Поки панель утримується, вона не ховається сама (лише по Esc).
                     ToolButton {
-                        text: "\u25c6"
+                        id: profileButton
+                        width: 40
+                        height: 40
+                        padding: 0
+                        Accessible.name: qsTr("Account menu")
+                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
+                        contentItem: IconArt { icon: "person" }
+                        onClicked: profilePopup.open()
+                    }
+                    ToolButton {
+                        id: pinButton
+                        width: 40
+                        height: 40
+                        padding: 0
                         Accessible.name: dock.locked ? qsTr("Unpin panel") : qsTr("Pin panel")
-                        font.pixelSize: 19
-                        palette.buttonText: Theme.Theme.accent
-                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
+                        background: Rectangle {
+                            radius: 8
+                            color: dock.locked ? Theme.Theme.accent : Theme.Theme.surface
+                        }
+                        contentItem: IconArt { icon: "pin"; pressed: dock.locked }
                         onClicked: dock.locked = !dock.locked
-                    }
-                    ComboBox {
-                        model: ["\u2190", "\u2192", "\u2191", "\u2193"]
-                        currentIndex: ["left", "right", "top", "bottom"].indexOf(dock.dockEdge)
-                        onActivated: function(index) { dock.setDockEdge(["left", "right", "top", "bottom"][index]) }
-                        implicitWidth: 42
-                        implicitHeight: 34
-                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
-                    }
-                    ToolButton {
-                        text: "\u25cf"
-                        Accessible.name: qsTr("Profile")
-                        font.pixelSize: 18
-                        palette.buttonText: Theme.Theme.accent
-                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
-                        onClicked: auth.logout()
-                    }
-                    ToolButton {
-                        text: "\u21e7"
-                        Accessible.name: qsTr("Backup")
-                        font.pixelSize: 20
-                        palette.buttonText: Theme.Theme.accent
-                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
-                        onClicked: backupPanel.visible = !backupPanel.visible
-                    }
-                    ToolButton {
-                        text: "\u00d7"
-                        Accessible.name: qsTr("Exit")
-                        font.pixelSize: 22
-                        palette.buttonText: Theme.Theme.accent
-                        background: Rectangle { radius: 8; color: Theme.Theme.surface }
-                        onClicked: Qt.quit()
                     }
                 }
             }
@@ -148,14 +130,17 @@ ApplicationWindow {
             TabBar {
                 id: contentTabs
                 Layout.fillWidth: true
-                Layout.preferredHeight: 58
+                Layout.leftMargin: 8
+                Layout.rightMargin: 16
+                Layout.preferredHeight: 66
                 currentIndex: 0
                 background: Rectangle { color: "transparent" }
                 TabButton {
                     id: notesTab
                     text: qsTr("Notes")
-                    width: (contentTabs.width - 12) / 2
+                    width: contentTabs.width / 2
                     background: Rectangle {
+                        anchors.margins: 10
                         radius: 12
                         color: notesTab.checked ? Theme.Theme.card : Theme.Theme.surface
                         border.color: notesTab.checked ? Theme.Theme.divider : "transparent"
@@ -172,8 +157,9 @@ ApplicationWindow {
                 TabButton {
                     id: groupsTab
                     text: qsTr("Groups")
-                    width: (contentTabs.width - 12) / 2
+                    width: contentTabs.width / 2
                     background: Rectangle {
+                        anchors.margins: 10
                         radius: 12
                         color: groupsTab.checked ? Theme.Theme.card : Theme.Theme.surface
                         border.color: groupsTab.checked ? Theme.Theme.divider : "transparent"
@@ -195,8 +181,10 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
+                Layout.leftMargin: 8
                 Layout.rightMargin: 16
+                Layout.topMargin: 8
+                Layout.preferredHeight: 44
                 spacing: 6
                 Pane {
                     Layout.fillWidth: true
@@ -208,10 +196,10 @@ ApplicationWindow {
                         Repeater {
                             model: [
                                 { label: "All", kind: "all", enabled: true },
-                                { label: "txt", kind: "text", enabled: true },
-                                { label: "URL", kind: "url", enabled: true },
-                                { label: "media", kind: "image", enabled: true },
-                                { label: "files", kind: "all", enabled: false }
+                                { label: "\u2502  txt", kind: "text", enabled: true },
+                                { label: "\u2502  URL", kind: "url", enabled: true },
+                                { label: "\u2502  media", kind: "image", enabled: true },
+                                { label: "\u2502  files", kind: "all", enabled: false }
                             ]
                             ToolButton {
                                 required property var modelData
@@ -220,7 +208,7 @@ ApplicationWindow {
                                 checkable: modelData.enabled
                                 checked: modelData.enabled && itemModel.kindFilter === modelData.kind
                                 ButtonGroup.group: kindGroup
-                                padding: 8
+                                padding: 4
                                 palette.buttonText: enabled ? Theme.Theme.muted : "#b9b5a8"
                                 background: Rectangle {
                                     radius: 14
@@ -231,18 +219,11 @@ ApplicationWindow {
                         }
                     }
                 }
-                ToolButton {
-                    text: itemModel.pinnedOnly ? "\u25c6" : "\u25c7"
-                    Accessible.name: qsTr("Pinned notes")
-                    palette.buttonText: Theme.Theme.accent
-                    background: Rectangle { radius: 10; color: itemModel.pinnedOnly ? Theme.Theme.accentLight : "transparent" }
-                    onClicked: itemModel.pinnedOnly = checked
-                }
             }
             ComboBox {
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
-                Layout.rightMargin: 8
+                Layout.rightMargin: 16
                 visible: contentTabs.currentIndex === 1 && itemModel.folderNames.length > 0
                 editable: true
                 model: itemModel.folderNames
@@ -259,10 +240,12 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
-                Layout.rightMargin: 8
+                Layout.rightMargin: 16
+                Layout.topMargin: 8
                 spacing: 4
                 TextField {
                     Layout.fillWidth: true
+                    Layout.preferredHeight: 32
                     placeholderText: qsTr("Search")
                     text: itemModel.searchText
                     onTextEdited: itemModel.searchText = text
@@ -277,6 +260,12 @@ ApplicationWindow {
                 ToolButton {
                     text: itemModel.newestFirst ? "DESC" : "ASC"
                     Accessible.name: qsTr("Sort order")
+                    height: 32
+                    width: 58
+                    Layout.preferredWidth: 58
+                    Layout.minimumWidth: 58
+                    Layout.maximumWidth: 58
+                    Layout.preferredHeight: 32
                     font.pixelSize: 11
                     palette.buttonText: Theme.Theme.text
                     background: Rectangle {
@@ -400,37 +389,106 @@ ApplicationWindow {
         }
 
         // Коротке повідомлення про помилку дії.
-        Rectangle {
-            id: depthResizeHandle
-            property real lastDelta: 0
-            visible: dock.expanded
-            z: 20
-            color: Theme.Theme.accent
-            opacity: 0.95
-            width: dock.verticalEdge ? 12 : parent.width
-            height: dock.verticalEdge ? parent.height : 12
-            anchors.left: dock.verticalEdge && dock.edgeIsRight ? parent.left : undefined
-            anchors.right: dock.verticalEdge && !dock.edgeIsRight ? parent.right : undefined
-            anchors.top: !dock.verticalEdge && dock.edgeIsBottom ? parent.top : undefined
-            anchors.bottom: !dock.verticalEdge && !dock.edgeIsBottom ? parent.bottom : undefined
-            DragHandler {
-                target: null
-                enabled: dock.expanded
-                onActiveChanged: parent.lastDelta = 0
-                onTranslationChanged: {
-                    const axisOffset = dock.verticalEdge ? translation.x : translation.y
-                    const direction = (dock.edgeIsRight || dock.edgeIsBottom) ? -1 : 1
-                    dock.resizeDepthBy(Math.round((axisOffset - parent.lastDelta) * direction))
-                    parent.lastDelta = axisOffset
-                }
+        ToolButton {
+            id: addNoteButton
+            visible: auth.authenticated && dock.expanded
+            z: 30
+            width: 42
+            height: 42
+            padding: 0
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 36
+            anchors.bottomMargin: 36
+            text: addPanel.visible ? "\u00d7" : "+"
+            font.pixelSize: 28
+            font.bold: true
+            palette.buttonText: Theme.Theme.text
+            background: Rectangle {
+                radius: 8
+                color: Theme.Theme.card
+                border.color: Theme.Theme.border
+                border.width: 1
             }
-            HoverHandler {
-                cursorShape: dock.verticalEdge ? Qt.SizeHorCursor : Qt.SizeVerCursor
+            onClicked: {
+                addPanel.visible = !addPanel.visible
+                if (addPanel.visible) noteField.forceActiveFocus()
             }
         }
+
+        Popup {
+            id: profilePopup
+            parent: Overlay.overlay
+            width: 220
+            padding: 10
+            modal: true
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            onOpened: {
+                const point = profileButton.mapToItem(parent, 0, profileButton.height)
+                x = Math.max(8, Math.min(point.x, parent.width - width - 8))
+                y = Math.max(8, Math.min(point.y, parent.height - height - 8))
+            }
+            background: Rectangle { radius: 10; color: Theme.Theme.card; border.color: Theme.Theme.border }
+            contentItem: ColumnLayout {
+                spacing: 4
+                Label {
+                    Layout.fillWidth: true
+                    text: auth.currentUsername
+                    font.bold: true
+                    color: Theme.Theme.text
+                    elide: Text.ElideRight
+                    padding: 8
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Settings")
+                    onClicked: { profilePopup.close(); settingsPopup.open() }
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Log out")
+                    onClicked: { profilePopup.close(); auth.logout() }
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Close")
+                    onClicked: Qt.quit()
+                }
+            }
+        }
+
+        Popup {
+            id: settingsPopup
+            parent: Overlay.overlay
+            width: 230
+            padding: 10
+            modal: true
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            onOpened: {
+                const point = profileButton.mapToItem(parent, 0, profileButton.height)
+                x = Math.max(8, Math.min(point.x, parent.width - width - 8))
+                y = Math.max(8, Math.min(point.y, parent.height - height - 8))
+            }
+            background: Rectangle { radius: 10; color: Theme.Theme.card; border.color: Theme.Theme.border }
+            contentItem: ColumnLayout {
+                Label { text: qsTr("Settings"); font.bold: true; color: Theme.Theme.text }
+                CheckBox {
+                    text: qsTr("Stay signed in")
+                    checked: auth.rememberSession
+                    onToggled: auth.rememberSession = checked
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Backup")
+                    onClicked: { settingsPopup.close(); backupPanel.visible = !backupPanel.visible }
+                }
+            }
+        }
+        
         Rectangle {
             id: lengthResizeHandle
-            property real lastDelta: 0
             visible: dock.expanded
             z: 21
             width: 18
@@ -445,11 +503,12 @@ ApplicationWindow {
             DragHandler {
                 target: null
                 enabled: dock.expanded
-                onActiveChanged: parent.lastDelta = 0
-                onTranslationChanged: {
-                    const axisOffset = dock.verticalEdge ? translation.y : translation.x
-                    dock.resizeLengthBy(Math.round(axisOffset - parent.lastDelta))
-                    parent.lastDelta = axisOffset
+                onActiveChanged: {
+                    if (active) {
+                        dock.beginResize(false)
+                    } else {
+                        dock.endResize()
+                    }
                 }
             }
             HoverHandler {

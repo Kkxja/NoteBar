@@ -47,4 +47,4 @@ void quickSort(RandomIt first, RandomIt last) {
     quickSort(first, last, [](const Value& a, const Value& b) { return a < b; });
 }
 
-} // namespace notebar
+}

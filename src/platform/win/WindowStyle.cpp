@@ -22,6 +22,7 @@ void WindowStyle::applyDockStyle(QWindow* window) {
 
 #ifdef _WIN32
     window->create(); // потрібен нативний дескриптор
+    
     const HWND hwnd = reinterpret_cast<HWND>(window->winId());
     LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
     style |= WS_EX_TOOLWINDOW;

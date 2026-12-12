@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPoint>
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -24,7 +25,7 @@ struct DockSettings {
     double positionRatio = 0.5;
     int hoverDelayMs = 150;           // скільки курсор має бути на смужці, щоб панель відкрилась
     int hideDelayMs = 450;            // скільки панель чекає після відходу курсора
-    int slideDurationMs = 180;        // повне висування від смужки до панелі
+    int slideDurationMs = 280;        // повне висування від смужки до панелі
     QString screenName;               // порожній означає основний екран
 };
 
@@ -91,6 +92,8 @@ public:
     Q_INVOKABLE void resetMoveRemainder();
     Q_INVOKABLE void resizeDepthBy(int delta);
     Q_INVOKABLE void resizeLengthBy(int delta);
+    Q_INVOKABLE void beginResize(bool depth);
+    Q_INVOKABLE void endResize();
     Q_INVOKABLE void setDockEdge(const QString& edge);
 
 public slots:
@@ -124,6 +127,7 @@ private:
     void applyGeometry();
     void watchScreens();
     void connectScreen(QScreen* screen);
+    void updateResize();
 
     DockSettings settings_;
     LayoutSource layoutSource_;
@@ -146,6 +150,12 @@ private:
     QTimer collapseTimer_;
     QTimer relayoutTimer_;
     QVariantAnimation animation_;
+
+    QTimer resizeTimer_;
+    QPoint lastCursorPosition_;
+
+    bool resizing_ = false;
+    bool resizingDepth_ = false;
 };
 
 } // namespace notebar
