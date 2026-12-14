@@ -25,7 +25,7 @@ endfunction()
 
 find_package(
     Qt6 6.5 REQUIRED
-    COMPONENTS Core Gui Quick QuickControls2 Test
+    COMPONENTS Core Gui Quick QuickControls2 Widgets Test
 )
 
 find_package(Threads REQUIRED)
@@ -112,6 +112,8 @@ add_library(notebar_core STATIC
     src/storage/IntegrityGuard.cpp
     src/storage/SqliteItemRepository.cpp
     src/storage/ImageStore.cpp
+
+    src/controllers/StartupController.h
 )
 
 target_include_directories(
@@ -150,12 +152,18 @@ qt_add_executable(
     ${NOTEBAR_RESOURCES}
 )
 
+if(WIN32)
+    enable_language(RC)
+    target_sources(NoteBar PRIVATE resources/notebar.rc)
+endif()
+
 target_link_libraries(
     NoteBar PRIVATE
     notebar_core
     Qt6::Gui
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::Widgets
 )
 
 set_target_properties(

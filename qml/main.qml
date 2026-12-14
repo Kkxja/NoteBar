@@ -1204,6 +1204,25 @@ ApplicationWindow {
                 checked: auth.rememberSession
                 onToggled: auth.rememberSession = checked
             }
+
+            StyledCheck {
+                Layout.fillWidth: true
+                text: qsTr("Start with Windows")
+                checked: startup.enabled
+                onToggled: {
+                    startup.enabled = checked
+                    checked = Qt.binding(function() { return startup.enabled })
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: startup.error.length > 0
+                text: startup.error
+                color: Theme.Theme.text
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+            }
+
             StyledCheck {
                 Layout.fillWidth: true
                 text: qsTr("Pinned notes only")

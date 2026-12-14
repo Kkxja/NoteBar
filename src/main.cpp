@@ -1,5 +1,9 @@
 #include <QDebug>
-#include <QGuiApplication>
+#include <QApplication>
+#include <QSystemTrayIcon>
+#include <QMenu>
+#include <QAction>
+#include <QIcon>
 #include <QMetaObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -23,6 +27,7 @@
 #include "controllers/ExportController.h"
 #include "controllers/ItemListModel.h"
 #include "controllers/RetentionController.h"
+#include "controllers/StartupController.h"
 
 #include "models/RetentionMode.h"
 
@@ -169,7 +174,9 @@ int main(int argc, char* argv[]) {
         "Basic"
     );
 
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
+    app.setWindowIcon(QIcon(QStringLiteral(":/notebar.png")));
 
     QGuiApplication::setApplicationName(
         QStringLiteral("NoteBar")
@@ -297,6 +304,8 @@ int main(int argc, char* argv[]) {
             );
 
             RetentionController retention;
+            
+            StartupController startup;
 
             ExportService readerExport(
                 readRepository,
@@ -581,6 +590,8 @@ int main(int argc, char* argv[]) {
 
             QQmlApplicationEngine engine;
 
+            engine.rootContext()->setContextProperty(QStringLiteral("startup"), &startup);
+
             engine.rootContext()->setContextProperty(
                 QStringLiteral("itemModel"),
                 &model
@@ -801,9 +812,27 @@ int main(int argc, char* argv[]) {
                 );
             }
 
+            QMenu trayMenu;
+            QSystemTrayIcon trayIcon;
+
+            trayIcon.setIcon(QIcon(QStringLiteral(":/notebar.png")));
+            trayIcon.setToolTip(QStringLiteral("NoteBar"));
+
+            QAction* exitAction = trayMenu.addAction(QStringLiteral("Exit"));
+
+            QObject::connect(exitAction, &QAction::triggered, &app, &QApplication::quit);
+
+            trayIcon.setContextMenu(&trayMenu);
+
+            if (QSystemTrayIcon::isSystemTrayAvailable()) {
+                trayIcon.show();
+            }
+
             cleanupTimer.start();
 
             exitCode = app.exec();
+
+            trayIcon.hide();
 
             cleanupTimer.stop();
             listener.stop();

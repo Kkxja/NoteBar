@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="notebar.png">notebar.png</file>
         <file alias="qml/main.qml">../qml/main.qml</file>
         <file alias="qml/components/ItemCard.qml">../qml/components/ItemCard.qml</file>
         <file alias="qml/components/ImageThumb.qml">../qml/components/ImageThumb.qml</file>

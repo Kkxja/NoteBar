@@ -36,6 +36,7 @@ CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes
 SetupLogging=yes
+SetupIconFile=..\resources\notebar.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -45,14 +46,17 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 Source: "{#RedistPath}"; DestName: "vc_redist.x64.exe"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\NoteBar"; Filename: "{app}\NoteBar.exe"
-Name: "{autodesktop}\NoteBar"; Filename: "{app}\NoteBar.exe"; Tasks: desktopicon
+Name: "{group}\NoteBar"; Filename: "{app}\NoteBar.exe"; WorkingDir: "{app}"; IconFilename: "{app}\NoteBar.exe"
+Name: "{autodesktop}\NoteBar"; Filename: "{app}\NoteBar.exe"; WorkingDir: "{app}"; IconFilename: "{app}\NoteBar.exe"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 
 [Run]
 Filename: "{app}\NoteBar.exe"; Description: "Launch NoteBar"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: CanLaunchNoteBar
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "NoteBar"; Flags: uninsdeletevalue
 
 [Code]
 var
