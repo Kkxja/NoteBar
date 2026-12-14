@@ -45,29 +45,46 @@ create table items (
 create index idx_items_created_at on items (created_at desc);
 create index idx_items_kind_created on items (kind, created_at desc);
 create index idx_items_hash on items (hash);
-create index idx_items_expires_at on items (expires_at) where expires_at is not null;
+create index idx_items_expires_at on items (expires_at)
+    where expires_at is not null;
 )sql";
 
 constexpr std::string_view kMigration2 = R"sql(
-create virtual table items_fts using fts5(content, content='items', content_rowid='id');
+create virtual table items_fts using fts5(
+    content,
+    content='items',
+    content_rowid='id'
+);
+
 insert into items_fts(rowid, content)
     select id, content from items where content is not null;
-create trigger items_fts_insert after insert on items when new.content is not null begin
-    insert into items_fts(rowid, content) values (new.id, new.content);
+
+create trigger items_fts_insert after insert on items
+    when new.content is not null begin
+    insert into items_fts(rowid, content)
+        values (new.id, new.content);
 end;
-create trigger items_fts_delete after delete on items when old.content is not null begin
-    insert into items_fts(items_fts, rowid, content) values ('delete', old.id, old.content);
+
+create trigger items_fts_delete after delete on items
+    when old.content is not null begin
+    insert into items_fts(items_fts, rowid, content)
+        values ('delete', old.id, old.content);
 end;
+
 create trigger items_fts_update after update of content on items
     when old.content is not new.content begin
-    insert into items_fts(items_fts, rowid, content) values ('delete', old.id, old.content);
-    insert into items_fts(rowid, content) values (new.id, new.content);
+    insert into items_fts(items_fts, rowid, content)
+        values ('delete', old.id, old.content);
+    insert into items_fts(rowid, content)
+        values (new.id, new.content);
 end;
 )sql";
 
 constexpr std::string_view kMigration3 = R"sql(
 alter table items add column folder text not null default '';
-create index idx_items_folder_created on items (folder, created_at desc);
+
+create index idx_items_folder_created
+    on items (folder, created_at desc);
 )sql";
 
 constexpr std::string_view kMigration4 = R"sql(
@@ -78,20 +95,57 @@ create table users (
     password_hash text not null,
     created_at integer not null
 );
-insert into users(id, username, password_salt, password_hash, created_at)
-    values (1, 'Default', '', '', unixepoch());
-alter table items add column user_id integer not null default 1 references users(id);
-create index idx_items_user_created on items (user_id, created_at desc, id desc);
-create index idx_items_user_hash on items (user_id, hash);
+
+insert into users(
+    id,
+    username,
+    password_salt,
+    password_hash,
+    created_at
+)
+values (1, 'Default', '', '', unixepoch());
+
+alter table items add column user_id
+    integer not null default 1 references users(id);
+
+create index idx_items_user_created
+    on items (user_id, created_at desc, id desc);
+
+create index idx_items_user_hash
+    on items (user_id, hash);
 )sql";
 
-constexpr std::array<Migration, 4> kMigrations{{{1, kMigration1}, {2, kMigration2}, {3, kMigration3}, {4, kMigration4}}};
+constexpr std::string_view kMigration5 = R"sql(
+alter table items add column title text not null default '';
+)sql";
+
+constexpr std::string_view kMigration6 = R"sql(
+alter table users add column retention_mode
+    integer not null default 1
+    check (retention_mode in (0, 1, 2, 3));
+
+update items
+set expires_at = created_at + 2592000
+where pinned = 0 and expires_at is null;
+)sql";
+
+constexpr std::array<Migration, 6> kMigrations{{
+    {1, kMigration1},
+    {2, kMigration2},
+    {3, kMigration3},
+    {4, kMigration4},
+    {5, kMigration5},
+    {6, kMigration6}
+}};
 
 } // namespace
 
 SchemaTooNewError::SchemaTooNewError(int found, int supported)
-    : DatabaseError(SQLITE_ERROR, "database schema version " + std::to_string(found) +
-                                      " is newer than supported " + std::to_string(supported)) {}
+    : DatabaseError(
+        SQLITE_ERROR,
+        "database schema version " + std::to_string(found) +
+        " is newer than supported " + std::to_string(supported)
+    ) {}
 
 int Migrations::latestVersion() noexcept {
     return kMigrations.back().version;
@@ -103,18 +157,23 @@ int Migrations::currentVersion(Database& db) {
 
 void Migrations::apply(Database& db) {
     const int current = currentVersion(db);
+
     if (current > latestVersion()) {
         throw SchemaTooNewError(current, latestVersion());
     }
+
     for (const Migration& migration : kMigrations) {
         if (migration.version <= current) {
             continue;
         }
+
         Transaction transaction(db);
+
         db.execute(migration.sql);
         db.setUserVersion(migration.version);
+
         transaction.commit();
     }
 }
 
-} // namespace notebar
+}

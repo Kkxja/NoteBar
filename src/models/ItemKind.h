@@ -5,11 +5,11 @@
 
 namespace notebar {
 
-// Числові значення записуються в базу, тому їх не можна змінювати.
 enum class ItemKind : int {
     Text = 0,
     Url = 1,
     Image = 2,
+    File = 3,
 };
 
 constexpr int toInt(ItemKind kind) noexcept {
@@ -24,6 +24,8 @@ constexpr std::optional<ItemKind> itemKindFromInt(int value) noexcept {
         return ItemKind::Url;
     case 2:
         return ItemKind::Image;
+    case 3:
+        return ItemKind::File;
     default:
         return std::nullopt;
     }
@@ -37,6 +39,8 @@ constexpr std::string_view toString(ItemKind kind) noexcept {
         return "url";
     case ItemKind::Image:
         return "image";
+    case ItemKind::File:
+        return "file";
     }
     return "unknown";
 }

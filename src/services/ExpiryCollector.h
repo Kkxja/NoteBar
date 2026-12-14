@@ -10,32 +10,39 @@
 namespace notebar {
 
 struct ExpiryReport {
-    std::size_t expiredItems = 0;        // видалено прострочених записів
-    std::size_t imageFilesDeleted = 0;   // файлів зображень, що стали зайвими разом із ними
-    std::size_t orphanFilesDeleted = 0;  // файлів без жодного запису
+    std::size_t expiredItems = 0;
+    std::size_t imageFilesDeleted = 0;
+    std::size_t orphanFilesDeleted = 0;
 };
 
-// Прибирає:
-//  1. незакріплені записи, термін яких настав (закріплені не мають терміну і не чіпаються);
-//  2. файли в images\ з коректним іменем, на які не посилається жоден запис.
-// Сторонні файли в images\ не чіпаються.
-//
-// Другий крок безпечний лише тоді, коли збереження файлу й додавання запису ніколи не
-// виконуються паралельно з ним: усі записуючі сервіси працюють в одному потоці
-// (WriterThread), тож черга гарантує, що файл без запису тут означає саме осиротілий.
 class ExpiryCollector {
 public:
     static constexpr std::size_t kBatchSize = 100;
 
-    ExpiryCollector(IItemRepository& repository, ItemService& items, ImageStore& images,
-                    Clock clock = &systemClockSeconds);
+    ExpiryCollector(
+        IItemRepository& repository,
+        ItemService& items,
+        ImageStore& images,
+        Clock clock = &systemClockSeconds
+    );
+
     ExpiryCollector(const ExpiryCollector&) = delete;
-    ExpiryCollector& operator=(const ExpiryCollector&) = delete;
+
+    ExpiryCollector& operator=(
+        const ExpiryCollector&
+    ) = delete;
 
     ExpiryReport collect();
 
+    ExpiryReport collectOrphans() {
+        ExpiryReport report;
+        removeOrphanImages(report);
+        return report;
+    }
+
 private:
     void removeExpiredItems(ExpiryReport& report);
+
     void removeOrphanImages(ExpiryReport& report);
 
     IItemRepository& repository_;
@@ -44,4 +51,4 @@ private:
     Clock clock_;
 };
 
-} // namespace notebar
+}

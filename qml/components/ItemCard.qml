@@ -15,6 +15,7 @@ Frame {
     required property bool pinned
     required property date createdAt
     required property string folderName
+    required property string noteTitle
 
     property int dateColumnWidth: 58
 
@@ -32,6 +33,9 @@ Frame {
         : kind === "url" ? qsTr("URL")
         : qsTr("Title")
 
+    readonly property string displayedTitle:
+        noteTitle.length > 0 ? noteTitle : kindLabel
+
     property bool expanded: false
     property bool confirmingDelete: false
 
@@ -39,61 +43,115 @@ Frame {
         [qsTr("No group")].concat(itemModel.folderNames)
 
     signal groupMenuChanged(bool open)
-    Component.onDestruction: { if (folderPopup.visible) card.groupMenuChanged(false) }
 
-    signal editRequested(var noteId, string noteText, string noteKind, date noteDate, bool notePinned)
+    Component.onDestruction: {
+        if (folderPopup.visible)
+            card.groupMenuChanged(false)
+    }
+
+    signal editRequested(
+        var noteId,
+        string noteText,
+        string noteKind,
+        date noteDate,
+        bool notePinned,
+        string noteTitle
+    )
 
     component StyledCombo: ComboBox {
         id: combo
+
         implicitHeight: 30
         font.pixelSize: 12
+
         leftPadding: 10
         rightPadding: 28
+
         background: Rectangle {
-            radius: 9; color: Theme.Theme.card
+            radius: 9
+            color: Theme.Theme.card
             border.color: Theme.Theme.divider
         }
+
         contentItem: Label {
-            text: combo.displayText; font: combo.font
-            color: Theme.Theme.text; elide: Text.ElideRight
+            text: combo.displayText
+            font: combo.font
+
+            color: Theme.Theme.text
+            elide: Text.ElideRight
+
             verticalAlignment: Text.AlignVCenter
         }
+
         indicator: Label {
             x: combo.width - width - 10
             y: (combo.height - height) / 2
-            text: "⌄"; color: Theme.Theme.text; font.pixelSize: 16
+
+            text: "⌄"
+            color: Theme.Theme.text
+            font.pixelSize: 16
         }
+
         delegate: ItemDelegate {
             id: option
+
             required property int index
             required property string modelData
+
             width: combo.width - 8
             height: 28
+
             highlighted: combo.highlightedIndex === index
+
             contentItem: Label {
-                text: option.modelData; color: Theme.Theme.text
-                font.pixelSize: 12; elide: Text.ElideRight
+                text: option.modelData
+
+                color: Theme.Theme.text
+                font.pixelSize: 12
+
+                elide: Text.ElideRight
+
                 verticalAlignment: Text.AlignVCenter
             }
+
             background: Rectangle {
                 radius: 6
-                color: option.highlighted || option.hovered ? Theme.Theme.card : Theme.Theme.surface
+
+                color: option.highlighted || option.hovered
+                    ? Theme.Theme.card
+                    : Theme.Theme.surface
             }
         }
+
         popup: Popup {
             y: combo.height + 4
+
             width: combo.width
+
             padding: 4
-            implicitHeight: Math.min(contentItem.implicitHeight + 8, 180)
+
+            implicitHeight: Math.min(
+                contentItem.implicitHeight + 8,
+                180
+            )
+
             background: Rectangle {
-                radius: 9; color: Theme.Theme.surface
+                radius: 9
+                color: Theme.Theme.surface
                 border.color: Theme.Theme.divider
             }
+
             contentItem: ListView {
                 clip: true
+
                 implicitHeight: contentHeight
-                model: combo.popup.visible ? combo.delegateModel : null
+
+                model: combo.popup.visible
+                    ? combo.delegateModel
+                    : null
+
                 currentIndex: combo.highlightedIndex
+
                 ScrollIndicator.vertical: ScrollIndicator {}
             }
         }
@@ -101,18 +159,31 @@ Frame {
 
     component MenuButton: Button {
         id: menuButton
+
         focusPolicy: Qt.NoFocus
+
         implicitHeight: 34
+
         font.pixelSize: 14
+
         background: Rectangle {
             radius: 9
-            color: menuButton.down ? Theme.Theme.inactive : Theme.Theme.surface
+
+            color: menuButton.down
+                ? Theme.Theme.inactive
+                : Theme.Theme.surface
+
             border.color: Theme.Theme.divider
         }
+
         contentItem: Label {
-            text: menuButton.text; font: menuButton.font
+            text: menuButton.text
+            font: menuButton.font
+
             color: Theme.Theme.text
+
             opacity: menuButton.enabled ? 1 : 0.4
+
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -125,6 +196,7 @@ Frame {
             anchors.fill: parent
 
             radius: 11
+
             color: Theme.Theme.card
         }
 
@@ -132,14 +204,18 @@ Frame {
             id: outline
 
             anchors.fill: parent
+
             antialiasing: true
 
             ShapePath {
                 strokeColor: Theme.Theme.border
                 strokeWidth: 1.5
+
                 capStyle: ShapePath.FlatCap
                 joinStyle: ShapePath.RoundJoin
+
                 strokeStyle: ShapePath.DashLine
+
                 dashPattern: [2, 2]
 
                 fillColor: "transparent"
@@ -155,6 +231,7 @@ Frame {
                 PathQuad {
                     x: outline.width - 0.75
                     y: 11
+
                     controlX: outline.width - 0.75
                     controlY: 0.75
                 }
@@ -167,6 +244,7 @@ Frame {
                 PathQuad {
                     x: outline.width - 11
                     y: outline.height - 0.75
+
                     controlX: outline.width - 0.75
                     controlY: outline.height - 0.75
                 }
@@ -179,6 +257,7 @@ Frame {
                 PathQuad {
                     x: 0.75
                     y: outline.height - 11
+
                     controlX: 0.75
                     controlY: outline.height - 0.75
                 }
@@ -191,40 +270,61 @@ Frame {
                 PathQuad {
                     x: 11
                     y: 0.75
+
                     controlX: 0.75
                     controlY: 0.75
                 }
             }
         }
-
     }
 
     component ActionButton: Button {
         id: actionButton
 
         Layout.fillWidth: true
-        Layout.preferredWidth: contentItem.implicitWidth + 4
-        Layout.minimumWidth: contentItem.implicitWidth + 4
+
+        Layout.preferredWidth:
+            contentItem.implicitWidth + 4
+
+        Layout.minimumWidth:
+            contentItem.implicitWidth + 4
 
         Layout.preferredHeight: 24
         Layout.minimumHeight: 24
         Layout.maximumHeight: 24
 
         padding: 0
+
         focusPolicy: Qt.NoFocus
 
         background: Rectangle {
             radius: 5
-            color: actionButton.down ? Theme.Theme.inactive : "transparent"
-            Behavior on color { ColorAnimation { duration: 90 } }
+
+            color: actionButton.down
+                ? Theme.Theme.inactive
+                : "transparent"
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 90
+                }
+            }
         }
 
         contentItem: Label {
             text: actionButton.text
 
             font.pixelSize: 11
-            color: actionButton.down ? "#807966" : Theme.Theme.muted
-            Behavior on color { ColorAnimation { duration: 90 } }
+
+            color: actionButton.down
+                ? "#807966"
+                : Theme.Theme.muted
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 90
+                }
+            }
 
             opacity: actionButton.enabled ? 1 : 0.4
 
@@ -239,6 +339,7 @@ Frame {
         text: "|"
 
         color: Theme.Theme.muted
+
         font.pixelSize: 11
 
         Layout.preferredHeight: 24
@@ -266,6 +367,7 @@ Frame {
                 id: body
 
                 Layout.fillWidth: true
+
                 Layout.alignment: Qt.AlignTop
 
                 spacing: 6
@@ -273,30 +375,46 @@ Frame {
                 TapHandler {
                     enabled: true
 
-                    onTapped: card.expanded = !card.expanded
+                    onTapped:
+                        card.expanded = !card.expanded
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
 
                     Label {
-                        text: card.kindLabel
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+
+                        text: card.displayedTitle
+
+                        textFormat: Text.PlainText
 
                         font.pixelSize: 12
                         font.bold: true
+
                         color: Theme.Theme.text
+
+                        wrapMode: card.expanded
+                            ? Text.Wrap
+                            : Text.NoWrap
+
+                        maximumLineCount:
+                            card.expanded ? 10 : 1
+
+                        elide: Text.ElideRight
                     }
 
                     Label {
                         visible: card.pinned
 
                         text: qsTr("PINNED")
-                        font.pixelSize: 10
-                        color: Theme.Theme.accent
-                    }
 
-                    Item {
-                        Layout.fillWidth: true
+                        font.pixelSize: 10
+
+                        color: Theme.Theme.accent
+
+                        Layout.alignment: Qt.AlignTop
                     }
                 }
 
@@ -310,12 +428,16 @@ Frame {
                         : card.preview
 
                     textFormat: Text.PlainText
+
                     wrapMode: Text.Wrap
 
-                    maximumLineCount: card.expanded ? 100000 : 4
+                    maximumLineCount:
+                        card.expanded ? 100000 : 4
 
                     elide: Text.ElideRight
+
                     color: Theme.Theme.text
+
                     font.pixelSize: 12
                 }
 
@@ -323,27 +445,39 @@ Frame {
                     visible: card.isImage
 
                     Layout.fillWidth: true
+
                     Layout.preferredHeight: implicitHeight
 
                     source: card.imageUrl
+
                     expanded: card.expanded
                 }
-
-
             }
 
             Label {
-                text: Qt.formatDateTime(card.createdAt, "dd.MM.yy")
-                    + "\n"
-                    + Qt.formatDateTime(card.createdAt, "h:mm ap").toLowerCase()
+                text: Qt.formatDateTime(
+                    card.createdAt,
+                    "dd.MM.yy"
+                ) + "\n" + Qt.formatDateTime(
+                    card.createdAt,
+                    "h:mm ap"
+                ).toLowerCase()
 
                 color: Theme.Theme.muted
+
                 font.pixelSize: 11
 
-                Layout.preferredWidth: card.dateColumnWidth
-                Layout.minimumWidth: card.dateColumnWidth
-                Layout.maximumWidth: card.dateColumnWidth
+                Layout.preferredWidth:
+                    card.dateColumnWidth
+
+                Layout.minimumWidth:
+                    card.dateColumnWidth
+
+                Layout.maximumWidth:
+                    card.dateColumnWidth
+
                 Layout.rightMargin: -card.rightPadding
+
                 Layout.alignment: Qt.AlignTop
 
                 horizontalAlignment: Text.AlignHCenter
@@ -358,13 +492,15 @@ Frame {
 
             Item {
                 Layout.fillWidth: true
+
                 Layout.preferredWidth: 0
             }
 
             ActionButton {
                 text: qsTr("Copy")
 
-                onClicked: itemModel.copyToClipboard(card.itemId)
+                onClicked:
+                    itemModel.copyToClipboard(card.itemId)
             }
 
             Separator {}
@@ -387,7 +523,14 @@ Frame {
 
                 enabled: !card.isImage
 
-                onClicked: card.editRequested(card.itemId, card.content, card.kindLabel, card.createdAt, card.pinned)
+                onClicked: card.editRequested(
+                    card.itemId,
+                    card.content,
+                    card.kindLabel,
+                    card.createdAt,
+                    card.pinned,
+                    card.noteTitle
+                )
             }
 
             Separator {}
@@ -402,6 +545,7 @@ Frame {
                         itemModel.removeItem(card.itemId)
                     } else {
                         card.confirmingDelete = true
+
                         confirmTimer.restart()
                     }
                 }
@@ -430,31 +574,48 @@ Frame {
 
         anchors.centerIn: parent
 
-        width: Math.min(250, parent.width - 16)
+        width: Math.min(
+            250,
+            parent.width - 16
+        )
 
         margins: 8
+
         padding: 12
 
         modal: true
+
         focus: true
 
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        closePolicy:
+            Popup.CloseOnEscape |
+            Popup.CloseOnPressOutside
 
         background: Rectangle {
             radius: 11
+
             color: Theme.Theme.card
+
             border.color: Theme.Theme.divider
         }
 
-        onVisibleChanged: card.groupMenuChanged(visible)
-        onClosed: { newFolderRow.visible = false; newFolderField.clear() }
+        onVisibleChanged:
+            card.groupMenuChanged(visible)
+
+        onClosed: {
+            newFolderRow.visible = false
+
+            newFolderField.clear()
+        }
 
         contentItem: ColumnLayout {
             spacing: 8
 
             Label {
                 text: qsTr("Move to group")
+
                 font.bold: true
+
                 color: Theme.Theme.text
             }
 
@@ -464,7 +625,9 @@ Frame {
                 model: card.folderOptions
 
                 currentIndex: card.folderName.length
-                    ? card.folderOptions.indexOf(card.folderName)
+                    ? card.folderOptions.indexOf(
+                        card.folderName
+                    )
                     : 0
 
                 onActivated: function(index) {
@@ -482,16 +645,17 @@ Frame {
 
                 MenuButton {
                     Layout.fillWidth: true
+
                     text: qsTr("+ New group")
 
                     Accessible.name: qsTr("Create group")
 
                     onClicked: {
                         newFolderRow.visible = true
+
                         newFolderField.forceActiveFocus()
                     }
                 }
-
             }
 
             RowLayout {
@@ -507,11 +671,18 @@ Frame {
                     Layout.fillWidth: true
 
                     placeholderText: qsTr("Group name")
+
                     color: Theme.Theme.text
+
                     placeholderTextColor: Theme.Theme.muted
+
                     font.pixelSize: 12
+
                     background: Rectangle {
-                        radius: 9; color: Theme.Theme.surface
+                        radius: 9
+
+                        color: Theme.Theme.surface
+
                         border.color: Theme.Theme.divider
                     }
 
@@ -530,7 +701,8 @@ Frame {
                 MenuButton {
                     text: qsTr("Create")
 
-                    enabled: newFolderField.text.trim().length > 0
+                    enabled:
+                        newFolderField.text.trim().length > 0
 
                     onClicked: {
                         itemModel.setFolder(
