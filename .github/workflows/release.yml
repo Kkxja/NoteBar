@@ -16,12 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install Qt 6.12.1
+        - name: Install Qt 6.12.1
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.12.1"
           arch: "win64_msvc2022_64"
-          modules: "qtdeclarative"
           aqtsource: "git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4"
 
       - name: Set application version
