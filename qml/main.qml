@@ -24,7 +24,19 @@ ApplicationWindow {
         editTitleField.clear()
     }
     property bool groupMenuOpen: false
-    readonly property bool keepPanelOpen: groupMenuOpen || groupFilterCombo.popup.visible || authProfileCombo.popup.visible || profilePopup.visible || settingsPopup.visible || transferPopup.visible || exportDialog.visible || importDialog.visible || deleteGroupPopup.visible
+
+    readonly property bool keepPanelOpen:
+    groupMenuOpen ||
+    groupFilterCombo.popup.visible ||
+    authProfileCombo.popup.visible ||
+    profilePopup.visible ||
+    settingsPopup.visible ||
+    transferPopup.visible ||
+    exportDialog.visible ||
+    importDialog.visible ||
+    deleteGroupPopup.visible ||
+    deleteAccountPopup.visible
+
     readonly property bool effectiveHover: panelHover.hovered || keepPanelOpen
     onEffectiveHoverChanged: dock.setHovered(effectiveHover)
     onActiveChanged: dock.setActive(active)
@@ -913,6 +925,7 @@ ApplicationWindow {
                         color: Theme.Theme.text
                         font.pixelSize: 12
                         text: qsTr("Default is the system profile for existing notes.")
+                        visible: auth.initialPasswordSetupRequired
                     }
                     Label {
                         Layout.fillWidth: true
@@ -1104,11 +1117,181 @@ ApplicationWindow {
             MenuButton {
                 focusPolicy: Qt.NoFocus
                 Layout.fillWidth: true
+                text: qsTr("Delete account")
+                onClicked: {
+                    profilePopup.close()
+                    deleteAccountPopup.open()
+                }
+            }
+            MenuButton {
+                focusPolicy: Qt.NoFocus
+                Layout.fillWidth: true
                 text: qsTr("Close")
                 onClicked: Qt.quit()
             }
         }
     }
+
+    Popup {
+    id: deleteAccountPopup
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(320, parent.width - 16)
+    padding: 12
+    margins: 8
+    modal: true
+    focus: true
+    closePolicy: Popup.CloseOnEscape
+
+    onOpened: {
+        deleteAccountPassword.clear()
+        deleteAccountError.text = ""
+        deleteAccountPassword.forceActiveFocus()
+    }
+
+    onClosed: {
+        deleteAccountPassword.clear()
+        deleteAccountError.text = ""
+    }
+
+    function confirmDeletion() {
+        if (deleteAccountPassword.text.length === 0)
+            return
+
+        deleteAccountError.text = ""
+
+        const success = auth.deleteAccount(
+            deleteAccountPassword.text
+        )
+
+        deleteAccountPassword.clear()
+
+        if (success)
+            close()
+        else
+            deleteAccountPassword.forceActiveFocus()
+    }
+
+    background: Rectangle {
+        radius: 11
+        color: Theme.Theme.card
+        border.color: Theme.Theme.divider
+        border.width: 1
+    }
+
+    contentItem: ColumnLayout {
+        spacing: 10
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Delete account")
+            font.pixelSize: 16
+            font.bold: true
+            color: Theme.Theme.text
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Account: %1").arg(auth.currentUsername)
+            font.pixelSize: 13
+            font.bold: true
+            color: Theme.Theme.text
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr(
+                "Your account and all its notes, including pinned notes, "
+                + "will be permanently deleted. This action cannot be undone."
+            )
+            font.pixelSize: 13
+            color: Theme.Theme.text
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr(
+                "Before deleting your account, you can export your notes "
+                + "using Export / Import in Settings."
+            )
+            font.pixelSize: 13
+            color: Theme.Theme.text
+            wrapMode: Text.Wrap
+        }
+
+        MenuButton {
+            Layout.fillWidth: true
+            text: qsTr("Export / Import")
+            onClicked: {
+                deleteAccountPopup.close()
+                transferPopup.open()
+            }
+        }
+
+        StyledField {
+            id: deleteAccountPassword
+            Layout.fillWidth: true
+            placeholderText: qsTr("Enter your password")
+            echoMode: TextInput.Password
+            selectByMouse: true
+            maximumLength: 1024
+        }
+
+        Label {
+            id: deleteAccountError
+            Layout.fillWidth: true
+            visible: text.length > 0
+            color: "#b34338"
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            MenuButton {
+                Layout.fillWidth: true
+                text: qsTr("Cancel")
+                onClicked: deleteAccountPopup.close()
+            }
+
+            MenuButton {
+                Layout.fillWidth: true
+                text: qsTr("Delete account")
+                enabled: deleteAccountPassword.text.length > 0
+                onClicked: deleteAccountPopup.confirmDeletion()
+
+                background: Rectangle {
+                    radius: 8
+                    color: parent.enabled
+                           ? "#b34338"
+                           : Theme.Theme.divider
+                }
+
+                contentItem: Label {
+                    text: parent.text
+                    color: "#ffffff"
+                    font.pixelSize: 12
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: auth
+
+        function onAccountDeletionFailed(message) {
+            deleteAccountError.text = message
+        }
+    }
+}
+
     Popup {
         id: deleteGroupPopup
         property string groupName: ""
@@ -1238,17 +1421,77 @@ ApplicationWindow {
             Slider {
                 id: retentionSlider
                 Layout.fillWidth: true
+                implicitHeight: 30
+
                 from: 0
                 to: 3
                 stepSize: 1
                 snapMode: Slider.SnapAlways
                 live: false
                 value: retention.mode
+
                 onPressedChanged: {
                     if (!pressed) retention.mode = Math.round(value)
                 }
+
                 onMoved: {
                     if (!pressed) retention.mode = Math.round(value)
+                }
+
+                background: Item {
+                    x: retentionSlider.leftPadding + 9
+                    y: retentionSlider.topPadding
+                    width: retentionSlider.availableWidth - 18
+                    height: retentionSlider.availableHeight
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: 6
+                        radius: 3
+                        color: "#ded6bf"
+
+                        Rectangle {
+                            width: parent.width * retentionSlider.visualPosition
+                            height: parent.height
+                            radius: 3
+                            color: "#0097b2"
+                        }
+                    }
+
+                    Repeater {
+                        model: 4
+
+                        delegate: Rectangle {
+                            required property int index
+
+                            x: parent.width * index / 3 - width / 2
+                            y: (parent.height - height) / 2
+                            width: 6
+                            height: 6
+                            radius: 3
+
+                            color: index / 3 <= retentionSlider.visualPosition
+                                ? "#0097b2" : "#a99c80"
+                        }
+                    }
+                }
+
+                handle: Rectangle {
+                    x: retentionSlider.leftPadding
+                    + retentionSlider.visualPosition
+                    * (retentionSlider.availableWidth - width)
+
+                    y: retentionSlider.topPadding
+                    + (retentionSlider.availableHeight - height) / 2
+
+                    implicitWidth: 18
+                    implicitHeight: 18
+                    radius: 9
+
+                    color: retentionSlider.pressed ? "#0097b2" : "#fff3c2"
+                    border.color: Theme.Theme.text
+                    border.width: 1
                 }
             }
             Label {

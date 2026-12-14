@@ -1,4 +1,6 @@
 #include "controllers/AuthController.h"
+#include <exception>
+#include <QDebug>
 
 namespace notebar {
 
@@ -99,6 +101,42 @@ bool AuthController::setInitialPassword(const QString& username, const QString& 
     }
     emit loginFailed(tr("Не вдалося встановити пароль профілю"));
     return false;
+}
+
+bool AuthController::deleteAccount(const QString& password) {
+    if (!authenticated_ || currentProfileId_ <= 0) {
+        emit accountDeletionFailed(tr("No active account."));
+        return false;
+    }
+
+    emit accountDeletionStarted();
+
+    try {
+        if (!service_.deleteProfile(
+                currentProfileId_,
+                password.toUtf8().toStdString()
+            )) {
+            emit accountDeletionFinished(false);
+            emit accountDeletionFailed(tr("Incorrect password."));
+            return false;
+        }
+    } catch (const std::exception& e) {
+        qWarning() << "Account deletion failed:" << e.what();
+
+        emit accountDeletionFinished(false);
+        emit accountDeletionFailed(
+            tr("Could not delete the account.")
+        );
+
+        return false;
+    }
+
+    logout();
+
+    emit profilesChanged();
+    emit accountDeletionFinished(true);
+
+    return true;
 }
 
 void AuthController::logout() {

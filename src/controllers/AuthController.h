@@ -32,6 +32,7 @@ public:
     Q_INVOKABLE bool createProfile(const QString& username, const QString& password);
     Q_INVOKABLE bool setInitialPassword(const QString& username, const QString& password);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE bool deleteAccount(const QString& password);
 
 signals:
     void authenticatedChanged();
@@ -40,6 +41,9 @@ signals:
     void sessionStarted(qlonglong profileId);
     void sessionEnded();
     void loginFailed(const QString& message);
+    void accountDeletionStarted();
+    void accountDeletionFinished(bool success);
+    void accountDeletionFailed(const QString& message);
 
 private:
     void startSession(std::int64_t profileId);

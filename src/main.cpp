@@ -694,6 +694,38 @@ int main(int argc, char* argv[]) {
 
             QObject::connect(
                 &authController,
+                &AuthController::accountDeletionStarted,
+                &app,
+                [&listener, &writer] {
+                    listener.stop();
+                    writer.flush();
+                }
+            );
+
+            QObject::connect(
+                &authController,
+                &AuthController::accountDeletionFinished,
+                &app,
+                [
+                    &listener,
+                    &writer,
+                    &expiryCollector,
+                    &model
+                ](bool success) {
+                    if (!success) {
+                        listener.start();
+                        return;
+                    }
+
+                    writer.post([&expiryCollector, &model] {
+                        logExpiry(expiryCollector.collectOrphans());
+                        model.requestRefresh();
+                    });
+                }
+            );
+
+            QObject::connect(
+                &authController,
                 &AuthController::sessionEnded,
                 &app,
                 [

@@ -27,6 +27,8 @@ public:
                                               const std::string& password);
     bool setInitialPassword(std::int64_t profileId, const std::string& password);
 
+    bool deleteProfile(std::int64_t profileId, const std::string& password);
+
 private:
     static bool validPassword(const std::string& password);
     Database& database_;

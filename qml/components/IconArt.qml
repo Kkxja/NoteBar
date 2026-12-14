@@ -13,9 +13,9 @@ Item {
         anchors.fill: parent
         visible: root.icon === "dock"
 
-        rotation: root.dockEdge === "bottom" ? 0
-                : root.dockEdge === "left" ? 90
-                : root.dockEdge === "top" ? 180 : 270
+        rotation: root.dockEdge === "bottom" ? 180
+                : root.dockEdge === "left" ? 270
+                : root.dockEdge === "top" ? 0 : 90
 
         Behavior on rotation {
             RotationAnimation {

@@ -118,6 +118,61 @@ bool AuthService::setInitialPassword(std::int64_t profileId, const std::string& 
     return database_.changes() == 1;
 }
 
+bool AuthService::deleteProfile(
+    std::int64_t profileId,
+    const std::string& password
+) {
+    if (profileId <= 0 || !validPassword(password)) {
+        return false;
+    }
+
+    std::string username;
+
+    {
+        Statement query = database_.prepare(
+            "select username from users where id = ?1"
+        );
+
+        query.bindInt(1, profileId);
+
+        if (!query.step()) {
+            return false;
+        }
+
+        username = query.columnText(0);
+    }
+
+    const auto verifiedId = authenticate(username, password);
+
+    if (!verifiedId || *verifiedId != profileId) {
+        return false;
+    }
+
+    Transaction transaction(database_);
+
+    Statement removeItems = database_.prepare(
+        "delete from items where user_id = ?1"
+    );
+
+    removeItems.bindInt(1, profileId);
+    removeItems.step();
+
+    Statement removeProfile = database_.prepare(
+        "delete from users where id = ?1"
+    );
+
+    removeProfile.bindInt(1, profileId);
+    removeProfile.step();
+
+    if (database_.changes() != 1) {
+        return false;
+    }
+
+    transaction.commit();
+
+    return true;
+}
+
 bool AuthService::validPassword(const std::string& password) {
     return password.size() >= 8 && password.size() <= 1024;
 }
