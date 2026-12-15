@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-        - name: Install Qt 6.12.1
+      - name: Install Qt 6.12.1
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.12.1"
@@ -71,6 +71,7 @@ jobs:
             "deploy/Qt6Quick.dll",
             "deploy/Qt6QuickControls2.dll",
             "deploy/platforms/qwindows.dll"
+            "deploy/Qt6Widgets.dll",s
           )
 
           foreach ($file in $required) {

@@ -53,13 +53,11 @@ struct Env {
         dock.refreshLayout();
     }
 
-    std::vector<int> widths() const {
-        std::vector<int> result;
-        for (const QRect& rect : rects) {
-            result.push_back(rect.width());
-        }
-        return result;
-    }
+    std::vector<int> positions() const {
+    std::vector<int> result;
+    for (const QRect& rect : rects) { result.push_back(rect.left()); }
+    return result;
+}
 
     void openByHover() {
         dock.setHovered(true);
@@ -77,7 +75,7 @@ private slots:
     void hoverExpandsAfterTheDelay();
     void shortHoverDoesNotExpand();
     void leavingCollapsesTheOpenPanel();
-    void anActiveWindowKeepsThePanelOpen();
+    void anActiveWindowStillCollapses();
     void lockingKeepsThePanelOpenUntilCollapse();
     void explicitCollapseDoesNotBounceBackWhileHovered();
     void hoveringDuringSlideInReversesIt();
@@ -85,7 +83,7 @@ private slots:
     void layoutChangeRepositionsTheWindow();
     void canMoveAndResizeWithinBounds();
     void accumulatesSubpixelDragMovement();
-    void supportsHorizontalEdgesAndIndependentResizing();
+    void supportsHorizontalEdgesAndFixedDepth();
     void worksWithoutAnyLayout();
 };
 
@@ -95,28 +93,64 @@ void TestDockController::startsCollapsedAsAThinStrip() {
     QVERIFY(env.dock.isCollapsed());
     QCOMPARE(env.dock.progress(), 0.0);
     QVERIFY(!env.rects.empty());
-    QCOMPARE(env.rects.back(), QRect(1910, 270, 10, 540));
-    QCOMPARE(env.dock.panelWidth(), 576);
+
+    QCOMPARE(
+        env.rects.back(),
+        QRect(1910, 270, 383, 540)
+    );
+
+    QCOMPARE(
+        env.rects.back()
+            .intersected(QRect(0, 0, 1920, 1080))
+            .width(),
+        10
+    );
+
+    QCOMPARE(env.dock.panelWidth(), 383);
+
     QVERIFY(env.dock.edgeIsRight());
     QVERIFY(!env.dock.locked());
 }
 
 void TestDockController::hoverExpandsAfterTheDelay() {
     Env env;
+
     env.dock.setHovered(true);
     QVERIFY(env.dock.isCollapsed());
 
-    QTRY_VERIFY_WITH_TIMEOUT(env.dock.isExpanded(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        env.dock.isExpanded(), 2000
+    );
 
     QCOMPARE(env.dock.progress(), 1.0);
-    QCOMPARE(env.rects.back(), QRect(1344, 270, 576, 540));
-    const StateList expected{State::SlidingOut, State::Expanded};
+
+    QCOMPARE(
+        env.rects.back(),
+        QRect(1537, 270, 383, 540)
+    );
+
+    const StateList expected{
+        State::SlidingOut,
+        State::Expanded
+    };
+
     QVERIFY(env.states == expected);
 
-    const std::vector<int> widths = env.widths();
-    QVERIFY(std::is_sorted(widths.begin(), widths.end()));
-    QCOMPARE(widths.front(), 10);
-    QCOMPARE(widths.back(), 576);
+    const auto positions = env.positions();
+
+    QVERIFY(
+        std::is_sorted(
+            positions.rbegin(),
+            positions.rend()
+        )
+    );
+
+    QCOMPARE(positions.front(), 1910);
+    QCOMPARE(positions.back(), 1537);
+
+    for (const QRect& rect : env.rects) {
+        QCOMPARE(rect.width(), 383);
+    }
 }
 
 void TestDockController::shortHoverDoesNotExpand() {
@@ -135,29 +169,53 @@ void TestDockController::leavingCollapsesTheOpenPanel() {
 
     env.states.clear();
     env.rects.clear();
+
     env.dock.setHovered(false);
-    QTRY_VERIFY_WITH_TIMEOUT(env.dock.isCollapsed(), 2000);
+
+    QTRY_VERIFY_WITH_TIMEOUT(
+        env.dock.isCollapsed(), 2000
+    );
 
     QCOMPARE(env.dock.progress(), 0.0);
-    QCOMPARE(env.rects.back(), QRect(1910, 270, 10, 540));
-    const StateList expected{State::SlidingIn, State::Collapsed};
+
+    QCOMPARE(
+        env.rects.back(),
+        QRect(1910, 270, 383, 540)
+    );
+
+    const StateList expected{
+        State::SlidingIn,
+        State::Collapsed
+    };
+
     QVERIFY(env.states == expected);
 
-    const std::vector<int> widths = env.widths();
-    QVERIFY(std::is_sorted(widths.rbegin(), widths.rend()));
+    const auto positions = env.positions();
+
+    QVERIFY(
+        std::is_sorted(
+            positions.begin(),
+            positions.end()
+        )
+    );
+
+    for (const QRect& rect : env.rects) {
+        QCOMPARE(rect.width(), 383);
+    }
 }
 
-void TestDockController::anActiveWindowKeepsThePanelOpen() {
+void TestDockController::anActiveWindowStillCollapses() {
     Env env;
     env.openByHover();
 
     env.dock.setActive(true);
     env.dock.setHovered(false);
-    QTest::qWait(150);
-    QVERIFY(env.dock.isExpanded());
 
-    env.dock.setActive(false);
-    QTRY_VERIFY_WITH_TIMEOUT(env.dock.isCollapsed(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        env.dock.isCollapsed(), 2000
+    );
+
+    QCOMPARE(env.dock.progress(), 0.0);
 }
 
 void TestDockController::lockingKeepsThePanelOpenUntilCollapse() {
@@ -210,31 +268,56 @@ void TestDockController::hoveringDuringSlideInReversesIt() {
 void TestDockController::collapseDuringSlideOutReverses() {
     DockSettings settings = fastSettings();
     settings.slideDurationMs = 500;
+
     Env env(settings);
-    env.dock.setActive(true);
 
+    env.dock.setHovered(true);
     env.dock.expand();
-    QVERIFY(env.dock.state() == State::SlidingOut || env.dock.state() == State::Expanded);
-    env.dock.collapse();
-    QVERIFY(env.dock.state() == State::SlidingIn || env.dock.state() == State::Collapsed);
 
-    QTRY_VERIFY_WITH_TIMEOUT(env.dock.isCollapsed(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        env.dock.progress() > 0.0, 1000
+    );
+
+    env.dock.collapse();
+
+    QVERIFY(
+        env.dock.state() == State::SlidingIn ||
+        env.dock.state() == State::Collapsed
+    );
+
+    QTRY_VERIFY_WITH_TIMEOUT(
+        env.dock.isCollapsed(), 2000
+    );
+
     QCOMPARE(env.dock.progress(), 0.0);
-    for (const int width : env.widths()) {
-        QVERIFY(width >= 10 && width <= 576);
+
+    for (const QRect& rect : env.rects) {
+        QCOMPARE(rect.width(), 383);
+        QVERIFY(rect.left() >= 1537);
+        QVERIFY(rect.left() <= 1910);
     }
 }
 
 void TestDockController::layoutChangeRepositionsTheWindow() {
     Env env;
     DockLayout layout = rightLayout();
-    env.dock.setLayoutSource([&layout](const DockSettings&) { return std::optional<DockLayout>(layout); });
+
+    env.dock.setLayoutSource(
+        [&layout](const DockSettings&) {
+            return std::optional<DockLayout>(layout);
+        }
+    );
+
     env.openByHover();
 
-    QSignalSpy layoutSpy(&env.dock, &DockController::layoutChanged);
+    QSignalSpy layoutSpy(
+        &env.dock,
+        &DockController::layoutChanged
+    );
 
     layout.expanded = QRect(3460, 0, 380, 1080);
     env.dock.refreshLayout();
+
     QCOMPARE(env.rects.back(), QRect(3460, 0, 380, 1080));
     QCOMPARE(layoutSpy.count(), 1);
     QVERIFY(env.dock.isExpanded());
@@ -242,6 +325,7 @@ void TestDockController::layoutChangeRepositionsTheWindow() {
     layout.edge = DockEdge::Left;
     layout.expanded = QRect(0, 0, 320, 1080);
     env.dock.refreshLayout();
+
     QCOMPARE(env.rects.back(), QRect(0, 0, 320, 1080));
     QCOMPARE(env.dock.panelWidth(), 320);
     QVERIFY(!env.dock.edgeIsRight());
@@ -268,15 +352,26 @@ void TestDockController::canMoveAndResizeWithinBounds() {
 
     env.dock.moveBy(-10000);
     QCOMPARE(env.rects.back().top(), 0);
+
     env.dock.moveBy(10000);
     QCOMPARE(env.rects.back().bottom(), 1079);
 
     env.dock.resizeDepthBy(10000);
-    QCOMPARE(env.dock.panelWidth(), 1440);
-    QVERIFY(env.rects.back().left() >= 0);
-    QCOMPARE(env.rects.back().right(), 1919);
+    QCOMPARE(env.dock.panelWidth(), 383);
+
     env.dock.resizeDepthBy(-10000);
-    QCOMPARE(env.dock.panelWidth(), 480);
+    QCOMPARE(env.dock.panelWidth(), 383);
+
+    env.dock.resizeLengthBy(10000);
+    QCOMPARE(env.dock.panelHeight(), 1080);
+
+    env.dock.resizeLengthBy(-10000);
+    QCOMPARE(env.dock.panelHeight(), 270);
+
+    QVERIFY(
+        QRect(0, 0, 1920, 1080)
+            .contains(env.rects.back())
+    );
 }
 
 void TestDockController::accumulatesSubpixelDragMovement() {
@@ -290,19 +385,48 @@ void TestDockController::accumulatesSubpixelDragMovement() {
     QCOMPARE(env.rects.back().top(), 271);
 }
 
-void TestDockController::supportsHorizontalEdgesAndIndependentResizing() {
+void TestDockController::supportsHorizontalEdgesAndFixedDepth() {
     Env env;
-    env.dock.setDockEdge(QStringLiteral("bottom"));
+
+    env.dock.setLayoutSource(
+        [](const DockSettings& settings) {
+            DockInput input;
+
+            input.screen = QRect(0, 0, 1920, 1080);
+            input.workArea = input.screen;
+            input.edge = DockEdge::Bottom;
+            input.lengthRatio = settings.lengthRatio;
+            input.positionRatio = settings.positionRatio;
+            input.stripWidth = settings.stripWidth;
+
+            return DockGeometry::compute(input);
+        }
+    );
+
+    env.dock.refreshLayout();
+
     QVERIFY(env.dock.edgeIsBottom());
     QVERIFY(!env.dock.verticalEdge());
-    QCOMPARE(env.rects.back(), QRect(480, 1070, 960, 10));
+
+    QCOMPARE(
+        env.rects.back(),
+        QRect(480, 1070, 960, 383)
+    );
+
+    env.openByHover();
 
     env.dock.resizeDepthBy(10000);
-    QCOMPARE(env.dock.panelHeight(), 810);
+    QCOMPARE(env.dock.panelHeight(), 383);
+
     env.dock.resizeLengthBy(-10000);
     QCOMPARE(env.dock.panelWidth(), 480);
+
     env.dock.moveBy(-10000);
     QCOMPARE(env.rects.back().left(), 0);
+
+    env.dock.resizeLengthBy(10000);
+    QCOMPARE(env.dock.panelWidth(), 1920);
+    QCOMPARE(env.dock.panelHeight(), 383);
 }
 
 QTEST_GUILESS_MAIN(TestDockController)
