@@ -60,7 +60,7 @@ jobs:
           --qmldir qml
           deploy/NoteBar.exe
 
-        - name: Verify deployment
+      - name: Verify deployment
         shell: pwsh
         run: |
           $required = @(
