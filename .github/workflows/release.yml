@@ -60,7 +60,7 @@ jobs:
           --qmldir qml
           deploy/NoteBar.exe
 
-      - name: Verify deployment
+        - name: Verify deployment
         shell: pwsh
         run: |
           $required = @(
@@ -70,8 +70,8 @@ jobs:
             "deploy/Qt6Qml.dll",
             "deploy/Qt6Quick.dll",
             "deploy/Qt6QuickControls2.dll",
+            "deploy/Qt6Widgets.dll",
             "deploy/platforms/qwindows.dll"
-            "deploy/Qt6Widgets.dll",s
           )
 
           foreach ($file in $required) {
